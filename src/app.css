@@ -23,6 +23,27 @@
 html,
 body {
 	background-color: #0f0f10;
+	color-scheme: dark;
+	scrollbar-width: thin;
+	scrollbar-color: rgba(255, 255, 255, 0.22) #0f0f10;
+}
+
+::-webkit-scrollbar {
+	width: 6px;
+	height: 6px;
+}
+
+::-webkit-scrollbar-track {
+	background: #0f0f10;
+}
+
+::-webkit-scrollbar-thumb {
+	background: rgba(255, 255, 255, 0.2);
+	border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+	background: rgba(255, 255, 255, 0.38);
 }
 
 body {
@@ -33,6 +54,11 @@ body {
 ::selection {
 	background-color: #ffffff;
 	color: #111111;
+}
+
+:focus-visible {
+	outline: 1.5px solid rgba(255, 255, 255, 0.72);
+	outline-offset: 3px;
 }
 
 /* Entrance motion: children with .reveal fade/slide up when their section

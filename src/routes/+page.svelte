@@ -13,6 +13,7 @@
 	const sectionIds = ['home', 'discography', 'media-mosaic', 'aboutme', 'footer'] as const;
 
 	let activeSection = $state<string>('home');
+	let scrollProgress = $state(0);
 	let lenis: Lenis | null = null;
 
 	onMount(() => {
@@ -24,19 +25,27 @@
 			.filter((el): el is HTMLElement => Boolean(el));
 		snap.addElements(elements);
 
+		lenis.on('scroll', (e: { progress?: number }) => {
+			if (typeof e.progress === 'number' && !Number.isNaN(e.progress)) {
+				scrollProgress = Math.max(0, Math.min(1, e.progress));
+			}
+		});
+
 		let raf = requestAnimationFrame(function tick(time: number) {
 			lenis?.raf(time);
 			raf = requestAnimationFrame(tick);
 		});
 
-		// Every in-page anchor (nav links, hero CTA) glides via lenis.
+		// Every in-page anchor (nav links, hero CTA, footer back-to-top) glides via lenis.
 		const onClick = (e: MouseEvent) => {
 			const anchor = (e.target as HTMLElement).closest('a[href^="#"]');
 			if (!anchor) return;
-			const el = document.getElementById(anchor.getAttribute('href')!.slice(1));
+			const targetId = anchor.getAttribute('href')!.slice(1);
+			if (!targetId) return;
+			const el = document.getElementById(targetId);
 			if (!el || !lenis) return;
 			e.preventDefault();
-			lenis.scrollTo(el, { duration: 1.4 });
+			lenis.scrollTo(el, { duration: 1.35 });
 		};
 		document.addEventListener('click', onClick);
 
@@ -77,6 +86,17 @@
 </script>
 
 <div class="page-wrapper w-full overflow-x-clip bg-[#0f0f10]">
+	<!-- Hairline top scroll progress rail -->
+	<div
+		class="pointer-events-none fixed inset-x-0 top-0 z-[130] h-[2px] bg-white/[0.06]"
+		aria-hidden="true"
+	>
+		<div
+			class="h-full origin-left bg-white/80 will-change-transform"
+			style="transform: scaleX({scrollProgress});"
+		></div>
+	</div>
+
 	<!-- Full-page film grain overlay (tile extracted from the design itself) -->
 	<div
 		class="page-grain pointer-events-none fixed inset-0 z-[120] opacity-[0.75]"
@@ -87,8 +107,8 @@
 	<NavBar {activeSection} />
 
 	<main class="page-sections w-full">
-		<section id="home" class="navItem"><Hero /></section>
-		<section id="discography" class="navItem"><Discography /></section>
+		<section id="home" class="navItem in-view"><Hero /></section>
+		<section id="discography" class="navItem"><Discography active={activeSection === 'discography'} /></section>
 		<section id="media-mosaic" class="navItem"><MediaMosaic /></section>
 		<section id="aboutme" class="navItem"><AboutMe /></section>
 		<section id="footer" class="navItem"><Footer /></section>
