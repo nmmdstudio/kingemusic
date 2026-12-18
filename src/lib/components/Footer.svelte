@@ -203,16 +203,17 @@
 <!-- Footer: Acoustic Louver with full-field logo-hue glow & resonant string color shift -->
 <section
 	bind:this={sectionEl}
+	data-component="Footer"
 	aria-label="Footer and contact links"
-	class="section-footer relative flex h-[100svh] w-full flex-col overflow-hidden border-t border-white/15 pb-[max(22px,env(safe-area-inset-bottom))] pt-[max(24px,env(safe-area-inset-top))] md:pb-[28px] md:pt-[34px]"
+	class="section-footer relative flex h-[100svh] w-full flex-col overflow-hidden border-t border-white/15 pb-[max(1.375rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] md:pb-[1.75rem] md:pt-[2.125rem]"
 	style={activePalette ? `--active-hue: ${activePalette.accentHex};` : '--active-hue: #ffffff;'}
 >
 	<!-- Tasteful scoped darkroom grain -->
-	<div class="surface-grain absolute inset-0 z-0 opacity-[0.15]" aria-hidden="true"></div>
+	<div class="footer-grain-overlay surface-grain absolute inset-0 z-0 opacity-[0.15]" aria-hidden="true"></div>
 
 	<!-- Neutral baseline subtle room glow -->
 	<div
-		class="pointer-events-none absolute left-1/2 top-1/2 z-0 h-[min(78vw,520px)] w-[min(92vw,760px)] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.05)_0%,rgba(15,15,16,0)_72%)] blur-[70px] transition-opacity duration-500 {activePalette
+		class="footer-ambient-glow-idle pointer-events-none absolute left-1/2 top-1/2 z-0 h-[min(78vw,32.5rem)] w-[min(92vw,47.5rem)] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.05)_0%,rgba(15,15,16,0)_72%)] blur-[4.375rem] transition-opacity duration-500 {activePalette
 			? 'opacity-0'
 			: 'opacity-100'}"
 		aria-hidden="true"
@@ -220,7 +221,7 @@
 
 	<!-- Rich logo-hue ambient atmospheric glow blooming behind the parted strings on hover -->
 	<div
-		class="pointer-events-none absolute left-1/2 top-1/2 z-0 h-[min(86vw,560px)] w-[min(96vw,880px)] -translate-x-1/2 -translate-y-1/2 rounded-full blur-[95px] transition-opacity duration-500 ease-out md:blur-[120px] {activePalette
+		class="footer-ambient-glow-hue pointer-events-none absolute left-1/2 top-1/2 z-0 h-[min(86vw,35rem)] w-[min(96vw,55rem)] -translate-x-1/2 -translate-y-1/2 rounded-full blur-[5.9375rem] transition-opacity duration-500 ease-out md:blur-[7.5rem] {activePalette
 			? 'opacity-100'
 			: 'opacity-0'}"
 		style={activePalette
@@ -230,16 +231,16 @@
 	></div>
 
 	<!-- Live 60fps acoustic strings shifting color smoothly across the whole louver -->
-	<canvas bind:this={canvasEl} class="pointer-events-none absolute inset-0 z-[1] h-full w-full" aria-hidden="true"></canvas>
+	<canvas bind:this={canvasEl} class="footer-strings-canvas pointer-events-none absolute inset-0 z-[1] h-full w-full" aria-hidden="true"></canvas>
 
 	<!-- Top: Back-to-top capsule -->
-	<div class="reveal-fade relative z-20 flex shrink-0 justify-center" style="--rd: 120ms;">
+	<div class="footer-top-bar reveal-fade relative z-20 flex shrink-0 justify-center" style="--rd: 120ms;">
 		<a
 			href="#home"
 			aria-label="Back to top"
-			class="group inline-flex h-[40px] items-center gap-2 rounded-full border border-white/25 bg-[#0f0f10]/80 px-5 font-darker-grotesque text-[14px] font-medium lowercase tracking-[0.14em] text-white/75 backdrop-blur-sm transition-all duration-300 hover:border-white hover:bg-white hover:text-[#111111] active:scale-[0.96] sm:h-[42px] sm:text-[15px]"
+			class="footer-back-to-top group inline-flex h-[2.5rem] items-center gap-2 rounded-full border border-white/25 bg-[#0f0f10]/80 px-5 font-darker-grotesque text-[0.875rem] font-medium lowercase tracking-[0.14em] text-white/75 backdrop-blur-sm transition-all duration-300 hover:border-white hover:bg-white hover:text-[#111111] active:scale-[0.96] sm:h-[2.625rem] sm:text-[0.9375rem]"
 		>
-			<svg class="h-3.5 w-3.5 transition-transform duration-300 group-hover:-translate-y-[2px]" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<svg class="footer-back-arrow h-3.5 w-3.5 transition-transform duration-300 group-hover:-translate-y-[0.125rem]" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 				<path d="M8 13V3M4 6.5 8 2.5 12 6.5" />
 			</svg>
 			<span>back to top</span>
@@ -247,9 +248,9 @@
 	</div>
 
 	<!-- Middle: Conversational contact typography floating inside the parted string aperture -->
-	<div class="relative z-10 flex min-h-0 flex-1 items-center justify-center px-6 sm:px-10">
+	<div class="footer-contact-stage relative z-10 flex min-h-0 flex-1 items-center justify-center px-6 sm:px-10">
 		<div
-			class="footer-contact reveal w-full max-w-[780px] text-center font-inter text-[clamp(15px,3.85vw,30px)] leading-[1.92] text-[#f5f5f5] sm:w-[90%] sm:leading-[1.82]"
+			class="footer-contact reveal w-full max-w-[48.75rem] text-center font-inter text-[clamp(0.9375rem,3.85vw,1.875rem)] leading-[1.92] text-[#f5f5f5] sm:w-[90%] sm:leading-[1.82]"
 			class:has-social-hover={hoveredSocial !== null}
 			style="--rd: 140ms;"
 		>
@@ -284,15 +285,15 @@
 	</div>
 
 	<!-- Bottom: Collaboration credit bar optically centered as a unified lockup -->
-	<div class="reveal-fade relative z-10 flex shrink-0 items-center justify-center px-5" style="--rd: 220ms;">
-		<div class="inline-flex items-center justify-center gap-4 sm:gap-6">
-			<img class="h-[26px] w-auto object-contain opacity-95 transition-opacity duration-300 hover:opacity-100 sm:h-[34px]" src="/images/footer-assets/E%20Clan%20-%20White%201.png" alt="E Clan Records" draggable="false" />
-			<span class="flex items-center justify-center text-white/90" aria-label="in collaboration with">
-				<svg class="h-[14px] w-[14px] sm:h-[18px] sm:w-[18px]" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true">
+	<div class="footer-credits-bar reveal-fade relative z-10 flex shrink-0 items-center justify-center px-5" style="--rd: 220ms;">
+		<div class="footer-credits-lockup inline-flex items-center justify-center gap-4 sm:gap-6">
+			<img class="footer-logo-eclan h-[1.625rem] w-auto object-contain opacity-95 transition-opacity duration-300 hover:opacity-100 sm:h-[2.125rem]" src="/images/footer-assets/E%20Clan%20-%20White%201.png" alt="E Clan Records" draggable="false" />
+			<span class="footer-collab-mark flex items-center justify-center text-white/90" aria-label="in collaboration with">
+				<svg class="h-[0.875rem] w-[0.875rem] sm:h-[1.125rem] sm:w-[1.125rem]" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true">
 					<path d="M3.5 3.5 14.5 14.5M14.5 3.5 3.5 14.5" />
 				</svg>
 			</span>
-			<img class="h-[32px] w-auto object-contain opacity-95 transition-opacity duration-300 hover:opacity-100 sm:h-[42px]" src="/images/footer-assets/image%207.png" alt="NMMD Studio" draggable="false" />
+			<img class="footer-logo-nmmd h-[2rem] w-auto object-contain opacity-95 transition-opacity duration-300 hover:opacity-100 sm:h-[2.625rem]" src="/images/footer-assets/image%207.png" alt="NMMD Studio" draggable="false" />
 		</div>
 	</div>
 </section>
@@ -318,7 +319,7 @@
 	}
 	.footer-social-link.is-active {
 		opacity: 1;
-		transform: translateY(-2px);
+		transform: translateY(-0.125rem);
 	}
 	.footer-social-label {
 		position: relative;
@@ -330,7 +331,7 @@
 		left: 0;
 		right: 0;
 		bottom: 0.14em;
-		height: 1.5px;
+		height: 0.09375rem;
 		background-color: var(--active-hue, #ffffff);
 		transform: scaleX(0);
 		transform-origin: left center;
@@ -349,6 +350,6 @@
 	}
 	.footer-social-link.is-active .footer-icon {
 		transform: scale(1.18) rotate(-5deg);
-		filter: drop-shadow(0 0 12px var(--active-hue, rgba(255, 255, 255, 0.5)));
+		filter: drop-shadow(0 0 0.75rem var(--active-hue, rgba(255, 255, 255, 0.5)));
 	}
 </style>

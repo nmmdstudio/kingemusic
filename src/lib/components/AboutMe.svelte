@@ -210,11 +210,12 @@
      Side-by-side split chamber on desktop; stacked bust-over-bio on mobile & tablet. -->
 <section
 	bind:this={sectionEl}
-	class="section-aboutme relative flex h-[100svh] w-full flex-col overflow-hidden border-t border-[#b8b8b8] pb-[max(14px,env(safe-area-inset-bottom))] pt-[var(--nav-h)] lg:pb-[22px]"
+	data-component="AboutMe"
+	class="section-aboutme relative flex h-[100svh] w-full flex-col overflow-hidden border-t border-[#b8b8b8] pb-[max(0.875rem,env(safe-area-inset-bottom))] pt-[var(--nav-h)] lg:pb-[1.375rem]"
 >
 	<!-- Post-navbar dual-chamber architectural frame -->
 	<div
-		class="relative mx-[13px] flex min-h-0 flex-1 flex-col border-t border-[#c8c8c8]/24 lg:mx-[22px] lg:grid lg:grid-cols-[47%_53%]"
+		class="aboutme-frame relative mx-[0.8125rem] flex min-h-0 flex-1 flex-col border-t border-[#c8c8c8]/24 lg:mx-[1.375rem] lg:grid lg:grid-cols-[47%_53%]"
 	>
 		<!-- 3D bust chamber (top on mobile/tablet, right on desktop) -->
 		<div
@@ -235,17 +236,17 @@
 		>
 			<!-- Subtle gallery wall grain on desktop bio chamber backdrop -->
 			<div
-				class="surface-grain absolute inset-0 z-0 hidden opacity-[0.18] lg:block"
+				class="aboutme-grain-overlay surface-grain absolute inset-0 z-0 hidden opacity-[0.18] lg:block"
 				aria-hidden="true"
 			></div>
 
-			<div class="relative z-10">
-				<span class="reveal block font-darker-grotesque text-[12px] font-medium uppercase tracking-[0.34em] text-[#8d8d8d] sm:text-[14px] lg:text-[15px]">
+			<div class="aboutme-bio-content relative z-10">
+				<span class="aboutme-eyebrow reveal block font-darker-grotesque text-[0.75rem] font-medium uppercase tracking-[0.34em] text-[#8d8d8d] sm:text-[0.875rem] lg:text-[0.9375rem]">
 					about me
 				</span>
 
 				<div
-					class="aboutme-bio-text mt-2 flex flex-col gap-2 sm:mt-3 sm:gap-3 lg:mt-6 lg:gap-[18px]"
+					class="aboutme-bio-text mt-2 flex flex-col gap-2 sm:mt-3 sm:gap-3 lg:mt-6 lg:gap-[1.125rem]"
 					onmouseleave={() => (hoveredPara = null)}
 					role="group"
 					aria-label="King E biography"
@@ -253,9 +254,9 @@
 					{#each bio as paragraph, i (i)}
 						<p
 							onmouseenter={() => (hoveredPara = i)}
-							class="reveal cursor-default text-pretty transition-[color,transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] {i === 0
-								? 'font-serif-display text-[20px] font-semibold leading-[1.15] tracking-[-0.01em] text-white sm:text-[26px] lg:text-[clamp(28px,2.3vw,36px)] lg:leading-[1.18]'
-								: 'font-inter text-[11.5px] leading-[1.5] sm:text-[13.5px] sm:leading-[1.6] lg:text-[clamp(14.5px,1.05vw,16.5px)] lg:leading-[1.72]'} {hoveredPara === null
+							class="aboutme-bio-paragraph reveal cursor-default text-pretty transition-[color,transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] {i === 0
+								? 'font-serif-display text-[1.25rem] font-semibold leading-[1.15] tracking-[-0.01em] text-white sm:text-[1.625rem] lg:text-[clamp(1.75rem,2.3vw,2.25rem)] lg:leading-[1.18]'
+								: 'font-inter text-[0.71875rem] leading-[1.5] sm:text-[0.84375rem] sm:leading-[1.6] lg:text-[clamp(0.90625rem,1.05vw,1.03125rem)] lg:leading-[1.72]'} {hoveredPara === null
 								? i === 0
 									? 'text-white'
 									: 'text-white/75'
@@ -273,22 +274,22 @@
 
 				<!-- Framed architectural origin & label cells -->
 				<div
-					class="reveal mt-3 grid max-w-[340px] grid-cols-2 overflow-hidden rounded-[7px] border border-[#c8c8c8]/35 bg-white/[0.015] sm:mt-5 sm:max-w-[380px] lg:mt-8"
+					class="aboutme-meta-grid reveal mt-3 grid max-w-[21.25rem] grid-cols-2 overflow-hidden rounded-[0.4375rem] border border-[#c8c8c8]/35 bg-white/[0.015] sm:mt-5 sm:max-w-[23.75rem] lg:mt-8"
 					style="--rd: 420ms"
 				>
-					<div class="border-r border-[#c8c8c8]/30 px-3 py-2 sm:px-4 sm:py-3">
-						<p class="font-inter text-[8.5px] font-semibold uppercase tracking-[0.22em] text-white/45 sm:text-[9.5px]">
+					<div class="aboutme-meta-origin border-r border-[#c8c8c8]/30 px-3 py-2 sm:px-4 sm:py-3">
+						<p class="font-inter text-[0.53125rem] font-semibold uppercase tracking-[0.22em] text-white/45 sm:text-[0.59375rem]">
 							origin
 						</p>
-						<p class="mt-0.5 font-darker-grotesque text-[14px] font-medium lowercase tracking-[0.04em] text-white/95 sm:mt-1 sm:text-[18px]">
+						<p class="mt-0.5 font-darker-grotesque text-[0.875rem] font-medium lowercase tracking-[0.04em] text-white/95 sm:mt-1 sm:text-[1.125rem]">
 							bengaluru, india
 						</p>
 					</div>
-					<div class="px-3 py-2 sm:px-4 sm:py-3">
-						<p class="font-inter text-[8.5px] font-semibold uppercase tracking-[0.22em] text-white/45 sm:text-[9.5px]">
+					<div class="aboutme-meta-label px-3 py-2 sm:px-4 sm:py-3">
+						<p class="font-inter text-[0.53125rem] font-semibold uppercase tracking-[0.22em] text-white/45 sm:text-[0.59375rem]">
 							label
 						</p>
-						<p class="mt-0.5 font-darker-grotesque text-[14px] font-medium lowercase tracking-[0.04em] text-white/95 sm:mt-1 sm:text-[18px]">
+						<p class="mt-0.5 font-darker-grotesque text-[0.875rem] font-medium lowercase tracking-[0.04em] text-white/95 sm:mt-1 sm:text-[1.125rem]">
 							e clan records
 						</p>
 					</div>

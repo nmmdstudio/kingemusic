@@ -16,20 +16,25 @@
 	let linkEls = $state<Record<string, HTMLAnchorElement | null>>({});
 	let hoveredId = $state<string | null>(null);
 
-	let pillLeft = $state(0);
-	let pillTop = $state(0);
-	let pillWidth = $state(120);
-	let pillHeight = $state(48);
+	let rootFontPx = $state(16);
+	let pillLeftRem = $state(0);
+	let pillTopRem = $state(0);
+	let pillWidthRem = $state(7.5);
+	let pillHeightRem = $state(3);
 	let pillReady = $state(false);
 	let layoutTick = $state(0);
+
+	function toRem(px: number): number {
+		return Number((px / Math.max(1, rootFontPx)).toFixed(4));
+	}
 
 	function measureActivePill(sectionId: string) {
 		const el = linkEls[sectionId];
 		if (!el || !navEl) return;
-		pillLeft = el.offsetLeft;
-		pillTop = el.offsetTop;
-		pillWidth = el.offsetWidth;
-		pillHeight = el.offsetHeight;
+		pillLeftRem = toRem(el.offsetLeft);
+		pillTopRem = toRem(el.offsetTop);
+		pillWidthRem = toRem(el.offsetWidth);
+		pillHeightRem = toRem(el.offsetHeight);
 		pillReady = true;
 	}
 
@@ -44,10 +49,11 @@
 
 	onMount(() => {
 		const syncNavHeight = () => {
+			rootFontPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 			if (!headerEl) return;
 			const h = Math.ceil(headerEl.offsetHeight);
 			if (h > 0) {
-				document.documentElement.style.setProperty('--nav-h', `${h}px`);
+				document.documentElement.style.setProperty('--nav-h', `${toRem(h)}rem`);
 			}
 		};
 
@@ -71,7 +77,7 @@
 
 	const pillStyle = $derived(
 		pillReady
-			? `transform: translate3d(${pillLeft}px, ${pillTop}px, 0); width: ${pillWidth}px; height: ${pillHeight}px; opacity: 1;`
+			? `transform: translate3d(${pillLeftRem}rem, ${pillTopRem}rem, 0); width: ${pillWidthRem}rem; height: ${pillHeightRem}rem; opacity: 1;`
 			: 'opacity: 0;'
 	);
 
@@ -80,7 +86,7 @@
 		if (!hoveredId || hoveredId === activeSection || activeSection === 'footer') return 'opacity: 0;';
 		const el = linkEls[hoveredId];
 		if (!el) return 'opacity: 0;';
-		return `transform: translate3d(${el.offsetLeft}px, ${el.offsetTop}px, 0); width: ${el.offsetWidth}px; height: ${el.offsetHeight}px; opacity: 1;`;
+		return `transform: translate3d(${toRem(el.offsetLeft)}rem, ${toRem(el.offsetTop)}rem, 0); width: ${toRem(el.offsetWidth)}rem; height: ${toRem(el.offsetHeight)}rem; opacity: 1;`;
 	});
 </script>
 
@@ -88,20 +94,21 @@
      active indicator. Frosted capsule on mobile; open architectural row on desktop. -->
 <header
 	bind:this={headerEl}
+	data-component="NavBar"
 	class="navbar pointer-events-none fixed inset-x-0 top-0 z-[100] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]
 		{activeSection === 'footer' ? '-translate-y-8 opacity-0' : 'translate-y-0 opacity-100'}"
 >
-	<div class="navbar-logo-wrapper flex justify-center pt-[max(14px,env(safe-area-inset-top))] md:pt-[32px]">
+	<div class="navbar-logo-wrapper flex justify-center pt-[max(0.875rem,env(safe-area-inset-top))] md:pt-[2rem]">
 		<a
 			href="#home"
 			aria-label="KING E, back to home"
 			tabindex={activeSection === 'footer' ? -1 : 0}
-			class="{activeSection === 'footer'
+			class="navbar-logo-link {activeSection === 'footer'
 				? 'pointer-events-none'
 				: 'pointer-events-auto'} inline-flex items-center justify-center rounded-full p-1 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-110 active:scale-95"
 		>
 			<img
-				class="navbar-logo h-[30px] w-[30px] object-contain md:h-[38px] md:w-[38px]"
+				class="navbar-logo h-[1.875rem] w-[1.875rem] object-contain md:h-[2.375rem] md:w-[2.375rem]"
 				src="/images/logo.png"
 				alt="KING E logo"
 			/>
@@ -114,19 +121,19 @@
 		onmouseleave={() => (hoveredId = null)}
 		class="navbar-links {activeSection === 'footer'
 			? 'pointer-events-none'
-			: 'pointer-events-auto'} relative mx-auto mt-2.5 flex w-[min(540px,calc(100vw-28px))] items-center justify-between rounded-[10px] border border-white/15 bg-[#0f0f10]/85 p-1 backdrop-blur-md md:mt-[22px] md:rounded-none md:border-transparent md:bg-transparent md:p-0 md:backdrop-blur-none"
+			: 'pointer-events-auto'} relative mx-auto mt-2.5 flex w-[min(33.75rem,calc(100vw-1.75rem))] items-center justify-between rounded-[0.625rem] border border-white/15 bg-[#0f0f10]/85 p-1 backdrop-blur-md md:mt-[1.375rem] md:rounded-none md:border-transparent md:bg-transparent md:p-0 md:backdrop-blur-none"
 	>
 		<!-- Hover ghost pill (fine pointer / hover devices only) -->
 		<span
 			aria-hidden="true"
-			class="nav-pill-hover pointer-events-none absolute left-0 top-0 rounded-[7px] border border-white/15 bg-white/[0.06] transition-[transform,width,height,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+			class="nav-pill-hover pointer-events-none absolute left-0 top-0 rounded-[0.4375rem] border border-white/15 bg-white/[0.06] transition-[transform,width,height,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
 			style={hoverStyle}
 		></span>
 
 		<!-- Sliding white active pill -->
 		<span
 			aria-hidden="true"
-			class="nav-pill-active pointer-events-none absolute left-0 top-0 rounded-[7px] bg-white shadow-[0_8px_24px_-10px_rgba(255,255,255,0.4)] transition-[transform,width,height,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+			class="nav-pill-active pointer-events-none absolute left-0 top-0 rounded-[0.4375rem] bg-white shadow-[0_0.5rem_1.5rem_-0.625rem_rgba(255,255,255,0.4)] transition-[transform,width,height,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
 			style={pillStyle}
 		></span>
 
@@ -139,8 +146,8 @@
 				onmouseenter={() => (hoveredId = link.id)}
 				onfocus={() => (hoveredId = link.id)}
 				onblur={() => (hoveredId = null)}
-				class="nav-link nav-link-{link.id} relative z-10 flex h-[40px] flex-1 items-center justify-center
-					whitespace-nowrap rounded-[7px] px-1.5 font-darker-grotesque text-[14px] font-medium lowercase tracking-[0.03em] transition-[color,transform] duration-300 active:scale-[0.97] sm:text-[15px] md:h-[48px] md:w-[120px] md:flex-none md:text-[16px] md:tracking-[0.04em]
+				class="nav-link nav-link-{link.id} relative z-10 flex h-[2.5rem] flex-1 items-center justify-center
+					whitespace-nowrap rounded-[0.4375rem] px-1.5 font-darker-grotesque text-[0.875rem] font-medium lowercase tracking-[0.03em] transition-[color,transform] duration-300 active:scale-[0.97] sm:text-[0.9375rem] md:h-[3rem] md:w-[7.5rem] md:flex-none md:text-[1rem] md:tracking-[0.04em]
 					{activeSection === link.id
 					? 'nav-link-active text-[#111111]'
 					: 'text-[#d0d0d0] hover:text-white'}"
@@ -155,13 +162,6 @@
 	@media (hover: none) {
 		.nav-pill-hover {
 			display: none;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.nav-pill-active,
-		.nav-pill-hover {
-			transition-duration: 0.01ms;
 		}
 	}
 </style>

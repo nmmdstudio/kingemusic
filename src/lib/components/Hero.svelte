@@ -11,6 +11,8 @@
 		harmonicMode: number;
 	}
 
+	let { soundEnabled = $bindable(false) }: { soundEnabled?: boolean } = $props();
+
 	let sectionEl = $state<HTMLElement | null>(null);
 	let stageEl = $state<HTMLDivElement | null>(null);
 	let canvasEl = $state<HTMLCanvasElement | null>(null);
@@ -22,7 +24,6 @@
 	let parallaxX = $state(0);
 	let parallaxY = $state(0);
 	let glowBoost = $state(0);
-	let soundEnabled = $state(false);
 
 	let reducedMotion = $state(false);
 	let isFinePointer = $state(false);
@@ -418,8 +419,8 @@
 		const rect = el.getBoundingClientRect();
 		const dx = (e.clientX - (rect.left + rect.width / 2)) / (rect.width / 2);
 		const dy = (e.clientY - (rect.top + rect.height / 2)) / (rect.height / 2);
-		ctaOffsetX = dx * 7;
-		ctaOffsetY = dy * 4;
+		ctaOffsetX = dx * 0.4375;
+		ctaOffsetY = dy * 0.25;
 	}
 
 	function onCtaLeave() {
@@ -433,37 +434,38 @@
      inside the post-navbar viewport with an equidistant CTA pill below. -->
 <section
 	bind:this={sectionEl}
+	data-component="Hero"
 	aria-label="Hero"
-	class="section-hero relative flex h-[100svh] w-full flex-col overflow-hidden pb-[max(8px,env(safe-area-inset-bottom))] pt-[var(--nav-h)] md:pb-[14px]"
+	class="section-hero relative flex h-[100svh] w-full flex-col overflow-hidden pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-[var(--nav-h)] md:pb-[0.875rem]"
 >
 	<!-- Subtle scoped darkroom grain -->
-	<div class="surface-grain absolute inset-0 z-0 opacity-[0.16]" aria-hidden="true"></div>
+	<div class="hero-grain-overlay surface-grain absolute inset-0 z-0 opacity-[0.16]" aria-hidden="true"></div>
 
 	<!-- Atmospheric champagne-gold + slate-indigo studio background glow (breathes with string energy) -->
 	<div
-		class="pointer-events-none absolute inset-x-0 bottom-0 top-[var(--nav-h)] z-0 overflow-hidden"
+		class="hero-ambient-glow-layer pointer-events-none absolute inset-x-0 bottom-0 top-[var(--nav-h)] z-0 overflow-hidden"
 		aria-hidden="true"
 	>
 		<div
-			class="absolute left-1/2 top-[46%] h-[min(92vw,760px)] w-[min(96vw,940px)] -translate-x-1/2 -translate-y-1/2 rounded-full blur-[95px] transition-opacity duration-500 md:blur-[125px]"
-			style="background: radial-gradient(ellipse at 44% 46%, rgba(250, 239, 130, 0.17) 0%, rgba(157, 222, 50, 0.07) 26%, rgba(108, 148, 252, 0.12) 52%, rgba(15, 15, 16, 0) 76%); opacity: {(0.76 + glowBoost * 0.24).toFixed(2)}; margin-left: {-parallaxX * 24}px; margin-top: {-parallaxY * 18}px;"
+			class="hero-ambient-glow-orb absolute left-1/2 top-[46%] h-[min(92vw,47.5rem)] w-[min(96vw,58.75rem)] -translate-x-1/2 -translate-y-1/2 rounded-full blur-[5.9375rem] transition-opacity duration-500 md:blur-[7.8125rem]"
+			style="background: radial-gradient(ellipse at 44% 46%, rgba(250, 239, 130, 0.17) 0%, rgba(157, 222, 50, 0.07) 26%, rgba(108, 148, 252, 0.12) 52%, rgba(15, 15, 16, 0) 76%); opacity: {(0.76 + glowBoost * 0.24).toFixed(2)}; margin-left: {(-parallaxX * 1.5).toFixed(4)}rem; margin-top: {(-parallaxY * 1.125).toFixed(4)}rem;"
 		></div>
 	</div>
 
 	<!-- Quiet opt-in Web Audio harp & chord synth toggle -->
 	<div
-		class="absolute right-[18px] top-[calc(var(--nav-h)+6px)] z-30 flex items-center md:right-[32px] md:top-[calc(var(--nav-h)-34px)]"
+		class="hero-sound-control absolute right-[1.125rem] top-[calc(var(--nav-h)+0.375rem)] z-30 flex items-center md:right-[2rem] md:top-[calc(var(--nav-h)-2.125rem)]"
 	>
 		<button
 			type="button"
 			onclick={toggleSound}
 			aria-pressed={soundEnabled}
-			class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-inter text-[9.5px] font-medium uppercase tracking-[0.2em] backdrop-blur-sm transition-all duration-250 active:scale-95 {soundEnabled
+			class="hero-sound-toggle inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-inter text-[0.59375rem] font-medium uppercase tracking-[0.2em] backdrop-blur-sm transition-all duration-250 active:scale-95 {soundEnabled
 				? 'border-white/60 bg-white text-[#111111]'
 				: 'border-white/15 bg-[#0f0f10]/80 text-white/65 hover:border-white/35 hover:text-white'}"
 		>
 			<svg
-				class="h-2.5 w-2.5"
+				class="hero-sound-icon h-2.5 w-2.5"
 				viewBox="0 0 12 12"
 				fill="none"
 				stroke="currentColor"
@@ -484,40 +486,40 @@
 	</div>
 
 	<!-- Spacer 1: navbar bottom → string stage -->
-	<div class="min-h-[8px] flex-1" aria-hidden="true"></div>
+	<div class="hero-spacer-top min-h-[0.5rem] flex-1" aria-hidden="true"></div>
 
 	<!-- Open-frame 92-String Harp & Chord Resonator Stage -->
 	<div
 		bind:this={stageEl}
-		class="relative flex h-[min(70svh,600px)] w-full min-w-0 shrink-0 cursor-crosshair items-center justify-center overflow-hidden select-none md:h-[clamp(500px,74svh,750px)] md:max-h-[calc(100svh-var(--nav-h)-92px)]"
+		class="hero-string-stage relative flex h-[min(70svh,37.5rem)] w-full min-w-0 shrink-0 cursor-crosshair items-center justify-center overflow-hidden select-none md:h-[clamp(31.25rem,74svh,46.875rem)] md:max-h-[calc(100svh-var(--nav-h)-5.75rem)]"
 	>
 		<!-- Focused studio portrait halo behind the parted strings -->
 		<div
-			class="pointer-events-none absolute left-1/2 top-1/2 z-0 h-[min(78vw,480px)] w-[min(78vw,480px)] -translate-x-1/2 -translate-y-1/2 rounded-full blur-[44px]"
-			style="background: radial-gradient(circle, rgba(250, 239, 130, 0.16) 0%, rgba(108, 148, 252, 0.1) 50%, rgba(0, 0, 0, 0) 74%); margin-left: {-parallaxX * 18}px; margin-top: {-parallaxY * 14}px;"
+			class="hero-portrait-halo pointer-events-none absolute left-1/2 top-1/2 z-0 h-[min(78vw,30rem)] w-[min(78vw,30rem)] -translate-x-1/2 -translate-y-1/2 rounded-full blur-[2.75rem]"
+			style="background: radial-gradient(circle, rgba(250, 239, 130, 0.16) 0%, rgba(108, 148, 252, 0.1) 50%, rgba(0, 0, 0, 0) 74%); margin-left: {(-parallaxX * 1.125).toFixed(4)}rem; margin-top: {(-parallaxY * 0.875).toFixed(4)}rem;"
 			aria-hidden="true"
 		></div>
 
 		<!-- Split colossal editorial typography sliced cleanly by the vibrating strings -->
 		<div
-			class="pointer-events-none absolute inset-x-[24px] inset-y-[12px] z-[1] flex flex-col justify-between sm:inset-x-[44px] md:inset-x-[64px]"
+			class="hero-editorial-wordmark pointer-events-none absolute inset-x-[1.5rem] inset-y-[0.75rem] z-[1] flex flex-col justify-between sm:inset-x-[2.75rem] md:inset-x-[4rem]"
 			aria-hidden="true"
 		>
-			<div class="flex items-start justify-between">
+			<div class="hero-editorial-top-row flex items-start justify-between">
 				<span
-					class="font-bricolage text-[clamp(56px,13.5vw,196px)] font-extrabold uppercase leading-[0.82] tracking-[-0.03em] text-white/[0.11]"
-					style="transform: translate3d({-parallaxX * 12}px, {-parallaxY * 8}px, 0);"
+					class="hero-wordmark-king font-bricolage text-[clamp(3.5rem,13.5vw,12.25rem)] font-extrabold uppercase leading-[0.82] tracking-[-0.03em] text-white/[0.11]"
+					style="transform: translate3d({(-parallaxX * 0.75).toFixed(4)}rem, {(-parallaxY * 0.5).toFixed(4)}rem, 0);"
 				>
 					KING
 				</span>
 			</div>
-			<div class="flex items-end justify-between">
-				<span class="mb-3 hidden font-serif-display text-[15px] italic tracking-[0.14em] text-white/45 md:inline-block">
+			<div class="hero-editorial-bottom-row flex items-end justify-between">
+				<span class="hero-label-credit mb-3 hidden font-serif-display text-[0.9375rem] italic tracking-[0.14em] text-white/45 md:inline-block">
 					E Clan Records
 				</span>
 				<span
-					class="ml-auto font-bricolage text-[clamp(56px,13.5vw,196px)] font-extrabold uppercase leading-[0.82] tracking-[-0.03em] text-white/[0.11]"
-					style="transform: translate3d({parallaxX * 12}px, {parallaxY * 8}px, 0);"
+					class="hero-wordmark-e ml-auto font-bricolage text-[clamp(3.5rem,13.5vw,12.25rem)] font-extrabold uppercase leading-[0.82] tracking-[-0.03em] text-white/[0.11]"
+					style="transform: translate3d({(parallaxX * 0.75).toFixed(4)}rem, {(parallaxY * 0.5).toFixed(4)}rem, 0);"
 				>
 					E
 				</span>
@@ -527,7 +529,7 @@
 		<!-- Live 60fps acoustic strings parting around portrait -->
 		<canvas
 			bind:this={canvasEl}
-			class="pointer-events-none relative z-[3] h-full w-full"
+			class="hero-strings-canvas pointer-events-none relative z-[3] h-full w-full"
 			aria-hidden="true"
 		></canvas>
 
@@ -538,12 +540,12 @@
 				if (isFinePointer) portraitHovered = true;
 			}}
 			onmouseleave={() => (portraitHovered = false)}
-			class="hero-portrait-wrap reveal-fade absolute left-1/2 top-1/2 z-10 h-[min(56vw,236px)] w-[min(56vw,236px)] -translate-x-1/2 -translate-y-1/2 rounded-full sm:h-[268px] sm:w-[268px] md:h-[min(48svh,340px)] md:w-[min(48svh,340px)]"
-			style="--rd: 180ms; margin-left: {parallaxX * 8}px; margin-top: {parallaxY * 6}px;"
+			class="hero-portrait-wrap reveal-fade absolute left-1/2 top-1/2 z-10 h-[min(56vw,14.75rem)] w-[min(56vw,14.75rem)] -translate-x-1/2 -translate-y-1/2 rounded-full sm:h-[16.75rem] sm:w-[16.75rem] md:h-[min(48svh,21.25rem)] md:w-[min(48svh,21.25rem)]"
+			style="--rd: 180ms; margin-left: {(parallaxX * 0.5).toFixed(4)}rem; margin-top: {(parallaxY * 0.375).toFixed(4)}rem;"
 		>
 			<!-- Precision hairline aperture reticle with 4 cardinal registration ticks -->
 			<svg
-				class="pointer-events-none absolute -inset-[18px] h-[calc(100%+36px)] w-[calc(100%+36px)] transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] {portraitHovered
+				class="hero-aperture-reticle pointer-events-none absolute -inset-[1.125rem] h-[calc(100%+2.25rem)] w-[calc(100%+2.25rem)] transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] {portraitHovered
 					? 'scale-[1.03] rotate-[12deg]'
 					: 'scale-100 rotate-0'}"
 				viewBox="0 0 360 360"
@@ -558,7 +560,7 @@
 			</svg>
 
 			<img
-				class="hero-portrait h-full w-full rounded-full object-cover shadow-[0_36px_80px_-24px_rgba(0,0,0,0.92)] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] {portraitHovered
+				class="hero-portrait h-full w-full rounded-full object-cover shadow-[0_2.25rem_5rem_-1.5rem_rgba(0,0,0,0.92)] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] {portraitHovered
 					? 'scale-[1.028]'
 					: 'scale-100'}"
 				src="/images/heroimagekinge.png"
@@ -569,10 +571,10 @@
 	</div>
 
 	<!-- Spacer 2: string stage → CTA -->
-	<div class="min-h-[8px] flex-1" aria-hidden="true"></div>
+	<div class="hero-spacer-middle min-h-[0.5rem] flex-1" aria-hidden="true"></div>
 
 	<!-- Equidistant magnetic CTA pill -->
-	<div class="reveal-fade relative z-10 flex shrink-0 justify-center" style="--rd: 280ms">
+	<div class="hero-cta-wrap reveal-fade relative z-10 flex shrink-0 justify-center" style="--rd: 280ms">
 		<a
 			href="#discography"
 			onmouseenter={() => {
@@ -580,12 +582,12 @@
 			}}
 			onpointermove={onCtaMove}
 			onpointerleave={onCtaLeave}
-			class="hero-cta-button group flex h-[54px] w-[min(266px,76vw)] items-center justify-center gap-3 rounded-full bg-[#e8e8e8] font-darker-grotesque text-[20px] font-medium lowercase tracking-[0.02em] text-[#141414] shadow-[0_0_0_4px_#ececec,0_20px_48px_-16px_rgba(0,0,0,0.75)] transition-[transform,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-white hover:shadow-[0_0_0_5px_#ffffff,0_24px_56px_-14px_rgba(255,255,255,0.2)] active:scale-[0.97] md:h-[60px] md:w-[290px] md:text-[22px]"
-			style="transform: translate3d({ctaOffsetX}px, {ctaOffsetY}px, 0) scale({ctaHovered ? 1.03 : 1});"
+			class="hero-cta-button group flex h-[3.375rem] w-[min(16.625rem,76vw)] items-center justify-center gap-3 rounded-full bg-[#e8e8e8] font-darker-grotesque text-[1.25rem] font-medium lowercase tracking-[0.02em] text-[#141414] shadow-[0_0_0_0.25rem_#ececec,0_1.25rem_3rem_-1rem_rgba(0,0,0,0.75)] transition-[transform,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-white hover:shadow-[0_0_0_0.3125rem_#ffffff,0_1.5rem_3.5rem_-0.875rem_rgba(255,255,255,0.2)] active:scale-[0.97] md:h-[3.75rem] md:w-[18.125rem] md:text-[1.375rem]"
+			style="transform: translate3d({ctaOffsetX.toFixed(4)}rem, {ctaOffsetY.toFixed(4)}rem, 0) scale({ctaHovered ? 1.03 : 1});"
 		>
 			<span>discover my work</span>
 			<svg
-				class="h-4 w-4 transition-transform duration-300 group-hover:translate-y-[3px]"
+				class="hero-cta-arrow h-4 w-4 transition-transform duration-300 group-hover:translate-y-[0.1875rem]"
 				viewBox="0 0 16 16"
 				fill="none"
 				stroke="currentColor"
@@ -600,5 +602,5 @@
 	</div>
 
 	<!-- Spacer 3: CTA → bottom frame -->
-	<div class="min-h-[8px] flex-1" aria-hidden="true"></div>
+	<div class="hero-spacer-bottom min-h-[0.5rem] flex-1" aria-hidden="true"></div>
 </section>

@@ -247,7 +247,7 @@
 		const liftY = !isMobile && abs > 0.65 && hoveredIndex === index ? -14 : 0;
 		const zIndex = 80 - Math.round(abs * 2) + (hoveredIndex === index ? 25 : 0);
 
-		return `transform: translate3d(${x}px, ${liftY}px, ${z}px) rotateY(${rotY}deg); z-index: ${zIndex};`;
+		return `transform: translate3d(${(x / 16).toFixed(4)}rem, ${(liftY / 16).toFixed(4)}rem, ${(z / 16).toFixed(4)}rem) rotateY(${rotY}deg); z-index: ${zIndex};`;
 	}
 
 	function frontOpacity(index: number): number {
@@ -358,17 +358,18 @@
      as one group in the band below the navbar (equal flex spacers above and below);
      the scrub slider stays pinned to the section bottom. -->
 <section
+	data-component="Discography"
 	aria-label="Discography coverflow"
-	class="section-discography relative flex h-[100svh] w-full flex-col overflow-hidden border-t border-[#b8b8b8] pb-[max(20px,env(safe-area-inset-bottom))] pt-[var(--nav-h)] md:pb-[26px]"
+	class="section-discography relative flex h-[100svh] w-full flex-col overflow-hidden border-t border-[#b8b8b8] pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[var(--nav-h)] md:pb-[1.625rem]"
 >
 	<!-- Subtle background paper grain (strictly behind LP artwork and UI) -->
-	<div class="surface-grain absolute inset-0 z-0 opacity-[0.16]" aria-hidden="true"></div>
+	<div class="discography-grain-overlay surface-grain absolute inset-0 z-0 opacity-[0.16]" aria-hidden="true"></div>
 
 	<!-- Usable post-navbar stage -->
-	<div bind:this={contentEl} class="relative z-10 flex min-h-0 flex-1 flex-col items-center">
+	<div bind:this={contentEl} class="discography-content relative z-10 flex min-h-0 flex-1 flex-col items-center">
 		<!-- Top spacer (2 flex units): holds the artwork at its centered height
 		     while the title dock floats centered in the gap below (1:1 spacers) -->
-		<div class="min-h-[12px] w-full flex-[2]" aria-hidden="true"></div>
+		<div class="discography-spacer-top min-h-[0.75rem] w-full flex-[2]" aria-hidden="true"></div>
 
 		<!-- Row 1: 3D Coverflow Stage (full coverSize height) -->
 		<div
@@ -380,11 +381,11 @@
 			class="discography-stage reveal relative w-full shrink-0 touch-pan-y select-none {isStageDragging
 				? 'cursor-grabbing'
 				: 'cursor-grab'}"
-			style="height: {coverSize}px; perspective: 2400px; --cover-s: {coverSize}px; --spine-w: {spineWidth}px; --rd: 60ms;"
+			style="height: {(coverSize / 16).toFixed(4)}rem; perspective: 150rem; --cover-s: {(coverSize / 16).toFixed(4)}rem; --spine-w: {(spineWidth / 16).toFixed(4)}rem; --rd: 60ms;"
 		>
 			<!-- Subtle center gallery aura behind the focused record -->
 			<div
-				class="pointer-events-none absolute left-1/2 top-1/2 h-[340px] w-[340px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/[0.045] blur-[120px] md:h-[580px] md:w-[580px] md:blur-[150px]"
+				class="discography-stage-aura pointer-events-none absolute left-1/2 top-1/2 h-[21.25rem] w-[21.25rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/[0.045] blur-[7.5rem] md:h-[36.25rem] md:w-[36.25rem] md:blur-[9.375rem]"
 				aria-hidden="true"
 			></div>
 
@@ -410,15 +411,15 @@
 					>
 						<!-- Front square album cover face -->
 						<div
-							class="record-front absolute inset-0 overflow-hidden rounded-[10px] border {isFocused
-								? 'border-white/85 shadow-[0_40px_96px_-26px_rgba(0,0,0,0.95)]'
+							class="record-front absolute inset-0 overflow-hidden rounded-[0.625rem] border {isFocused
+								? 'border-white/85 shadow-[0_2.5rem_6rem_-1.625rem_rgba(0,0,0,0.95)]'
 								: 'border-[#c8c8c8]/75'}"
-							style="transform: translateZ({spineWidth / 2}px); opacity: {fOp}; pointer-events: {fOp > 0.1
+							style="transform: translateZ({(spineWidth / 32).toFixed(4)}rem); opacity: {fOp}; pointer-events: {fOp > 0.1
 								? 'auto'
 								: 'none'};"
 						>
 							<img
-								class="h-full w-full object-cover"
+								class="record-cover-image h-full w-full object-cover"
 								src={item.image}
 								alt="{item.title} album artwork"
 								draggable="false"
@@ -427,42 +428,42 @@
 
 						<!-- Left slim book-binder spine -->
 						<div
-							class="record-spine record-spine-left absolute left-0 top-1/2 flex flex-col items-center justify-between overflow-hidden rounded-[3px] border bg-[#141416] py-3 {hoveredIndex === index && isLeft
+							class="record-spine record-spine-left absolute left-0 top-1/2 flex flex-col items-center justify-between overflow-hidden rounded-[0.1875rem] border bg-[#141416] py-3 {hoveredIndex === index && isLeft
 								? 'border-white bg-[#1e1e23]'
 								: 'border-[#c8c8c8]/50'}"
-							style="width: {spineWidth}px; height: {hSpine}px; transform: translate(-50%, -50%) rotateY(-90deg); opacity: {isLeft
+							style="width: {(spineWidth / 16).toFixed(4)}rem; height: {(hSpine / 16).toFixed(4)}rem; transform: translate(-50%, -50%) rotateY(-90deg); opacity: {isLeft
 								? sOp
 								: 0}; pointer-events: {isLeft && sOp > 0.1 ? 'auto' : 'none'};"
 							aria-hidden={!isLeft}
 						>
-							<span class="surface-grain absolute inset-0 opacity-[0.22]" aria-hidden="true"></span>
-							<span class="relative z-10 font-darker-grotesque text-[7.5px] font-medium tabular-nums tracking-[0.04em] text-white/40 sm:text-[8.5px]">
+							<span class="record-spine-grain surface-grain absolute inset-0 opacity-[0.22]" aria-hidden="true"></span>
+							<span class="record-spine-index relative z-10 font-darker-grotesque text-[0.46875rem] font-medium tabular-nums tracking-[0.04em] text-white/40 sm:text-[0.53125rem]">
 								{String(index + 1).padStart(2, '0')}
 							</span>
-							<span class="spine-title relative z-10 font-darker-grotesque text-[9.5px] font-semibold uppercase tracking-[0.18em] text-white/90 sm:text-[12px]">
+							<span class="spine-title relative z-10 font-darker-grotesque text-[0.59375rem] font-semibold uppercase tracking-[0.18em] text-white/90 sm:text-[0.75rem]">
 								{item.title}
 							</span>
-							<span class="relative z-10 h-2 w-px rounded-full bg-white/25"></span>
+							<span class="record-spine-tick relative z-10 h-2 w-px rounded-full bg-white/25"></span>
 						</div>
 
 						<!-- Right slim book-binder spine -->
 						<div
-							class="record-spine record-spine-right absolute right-0 top-1/2 flex flex-col items-center justify-between overflow-hidden rounded-[3px] border bg-[#141416] py-3 {hoveredIndex === index && isRight
+							class="record-spine record-spine-right absolute right-0 top-1/2 flex flex-col items-center justify-between overflow-hidden rounded-[0.1875rem] border bg-[#141416] py-3 {hoveredIndex === index && isRight
 								? 'border-white bg-[#1e1e23]'
 								: 'border-[#c8c8c8]/50'}"
-							style="width: {spineWidth}px; height: {hSpine}px; transform: translate(50%, -50%) rotateY(90deg); opacity: {isRight
+							style="width: {(spineWidth / 16).toFixed(4)}rem; height: {(hSpine / 16).toFixed(4)}rem; transform: translate(50%, -50%) rotateY(90deg); opacity: {isRight
 								? sOp
 								: 0}; pointer-events: {isRight && sOp > 0.1 ? 'auto' : 'none'};"
 							aria-hidden={!isRight}
 						>
-							<span class="surface-grain absolute inset-0 opacity-[0.22]" aria-hidden="true"></span>
-							<span class="relative z-10 font-darker-grotesque text-[7.5px] font-medium tabular-nums tracking-[0.04em] text-white/40 sm:text-[8.5px]">
+							<span class="record-spine-grain surface-grain absolute inset-0 opacity-[0.22]" aria-hidden="true"></span>
+							<span class="record-spine-index relative z-10 font-darker-grotesque text-[0.46875rem] font-medium tabular-nums tracking-[0.04em] text-white/40 sm:text-[0.53125rem]">
 								{String(index + 1).padStart(2, '0')}
 							</span>
-							<span class="spine-title relative z-10 font-darker-grotesque text-[9.5px] font-semibold uppercase tracking-[0.18em] text-white/90 sm:text-[12px]">
+							<span class="spine-title relative z-10 font-darker-grotesque text-[0.59375rem] font-semibold uppercase tracking-[0.18em] text-white/90 sm:text-[0.75rem]">
 								{item.title}
 							</span>
-							<span class="relative z-10 h-2 w-px rounded-full bg-white/25"></span>
+							<span class="record-spine-tick relative z-10 h-2 w-px rounded-full bg-white/25"></span>
 						</div>
 					</button>
 				{/if}
@@ -471,31 +472,31 @@
 
 		<!-- Mid spacer: lifts the title dock off the artwork so it centers in
 		     the gap between the artwork and the scrub slider -->
-		<div class="min-h-[8px] w-full flex-1" aria-hidden="true"></div>
+		<div class="discography-spacer-mid min-h-[0.5rem] w-full flex-1" aria-hidden="true"></div>
 
 		<!-- Row 2: Title + Sculpted Listening Dock, centered between the
 		     artwork and the bottom slider. -->
 		<div
-			class="discography-hud reveal-fade relative z-20 flex w-[calc(100%-36px)] max-w-[600px] shrink-0 flex-col items-center justify-center text-center"
+			class="discography-hud reveal-fade relative z-20 flex w-[calc(100%-2.25rem)] max-w-[37.5rem] shrink-0 flex-col items-center justify-center text-center"
 			style="--rd: 140ms;"
 		>
 			{#key `${focusedIndex}-${currentRecord.title}`}
 				<div
-					class="flex items-baseline justify-center gap-3 sm:gap-4"
+					class="discography-track-header flex items-baseline justify-center gap-3 sm:gap-4"
 					in:fade={{ duration: 180 }}
 				>
 					<span
-						class="font-darker-grotesque text-[15px] font-medium tabular-nums tracking-[0.04em] text-white/40 sm:text-[18px]"
+						class="discography-track-number font-darker-grotesque text-[0.9375rem] font-medium tabular-nums tracking-[0.04em] text-white/40 sm:text-[1.125rem]"
 					>
 						№ {String(focusedIndex + 1).padStart(2, '0')}
 					</span>
 					<h2
-						class="font-darker-grotesque text-[clamp(28px,5.8vw,46px)] font-semibold uppercase leading-[0.95] tracking-[0.03em] text-white"
+						class="discography-track-title font-darker-grotesque text-[clamp(1.75rem,5.8vw,2.875rem)] font-semibold uppercase leading-[0.95] tracking-[0.03em] text-white"
 					>
 						{currentRecord.title}
 					</h2>
 					<span
-						class="font-darker-grotesque text-[15px] font-medium tabular-nums tracking-[0.04em] text-white/50 sm:text-[19px]"
+						class="discography-track-duration font-darker-grotesque text-[0.9375rem] font-medium tabular-nums tracking-[0.04em] text-white/50 sm:text-[1.1875rem]"
 					>
 						{currentRecord.duration}
 					</span>
@@ -504,12 +505,12 @@
 
 			<!-- Unified sculpted listening dock -->
 			<div
-				class="mt-3.5 inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-[#121215]/90 p-1.5 shadow-[0_24px_56px_-18px_rgba(0,0,0,0.95)] backdrop-blur-md"
+				class="discography-listening-dock mt-3.5 inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-[#121215]/90 p-1.5 shadow-[0_1.5rem_3.5rem_-1.125rem_rgba(0,0,0,0.95)] backdrop-blur-md"
 			>
 				<button
 					type="button"
 					onclick={() => togglePreview(focusedIndex, currentRecord)}
-					class="group inline-flex h-[44px] items-center gap-2.5 rounded-full px-5 font-darker-grotesque text-[18px] font-semibold lowercase tracking-[0.08em] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] sm:h-[48px] sm:px-6 sm:text-[20px] {playingKey === `${focusedIndex}-${currentRecord.slug}`
+					class="discography-preview-button group inline-flex h-[2.75rem] items-center gap-2.5 rounded-full px-5 font-darker-grotesque text-[1.125rem] font-semibold lowercase tracking-[0.08em] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] sm:h-[3rem] sm:px-6 sm:text-[1.25rem] {playingKey === `${focusedIndex}-${currentRecord.slug}`
 						? 'bg-white text-[#0f0f10]'
 						: 'bg-white/[0.08] text-white hover:bg-white hover:text-[#0f0f10]'}"
 				>
@@ -521,7 +522,7 @@
 						<span class="block leading-none">pause</span>
 					{:else}
 						<svg
-							class="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-[1px]"
+							class="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-[0.0625rem]"
 							viewBox="0 0 12 12"
 							fill="currentColor"
 							aria-hidden="true"
@@ -532,7 +533,7 @@
 					{/if}
 				</button>
 
-				<span class="mx-1 h-5 w-px bg-white/15" aria-hidden="true"></span>
+				<span class="discography-dock-divider mx-1 h-5 w-px bg-white/15" aria-hidden="true"></span>
 
 				<a
 					href="https://open.spotify.com/artist/79zDjjRFZL3KY2hc6FdbH3"
@@ -540,9 +541,9 @@
 					rel="noopener noreferrer"
 					aria-label="Listen on Spotify"
 					title="Spotify"
-					class="inline-flex h-[44px] w-[44px] items-center justify-center rounded-full border border-transparent bg-white/[0.04] transition-all duration-250 hover:scale-[1.06] hover:border-[#4ade80]/55 hover:bg-[#4ade80]/15 active:scale-[0.95] sm:h-[48px] sm:w-[48px]"
+					class="discography-spotify-link inline-flex h-[2.75rem] w-[2.75rem] items-center justify-center rounded-full border border-transparent bg-white/[0.04] transition-all duration-250 hover:scale-[1.06] hover:border-[#4ade80]/55 hover:bg-[#4ade80]/15 active:scale-[0.95] sm:h-[3rem] sm:w-[3rem]"
 				>
-					<img class="h-[23px] w-[23px] sm:h-[25px] sm:w-[25px]" src="/images/spotify-logo.svg" alt="" />
+					<img class="h-[1.4375rem] w-[1.4375rem] sm:h-[1.5625rem] sm:w-[1.5625rem]" src="/images/spotify-logo.svg" alt="" />
 				</a>
 
 				<a
@@ -551,25 +552,25 @@
 					rel="noopener noreferrer"
 					aria-label="Listen on Apple Music"
 					title="Apple Music"
-					class="inline-flex h-[44px] w-[44px] items-center justify-center rounded-full border border-transparent bg-white/[0.04] transition-all duration-250 hover:scale-[1.06] hover:border-[#fb7185]/55 hover:bg-[#fb7185]/15 active:scale-[0.95] sm:h-[48px] sm:w-[48px]"
+					class="discography-apple-link inline-flex h-[2.75rem] w-[2.75rem] items-center justify-center rounded-full border border-transparent bg-white/[0.04] transition-all duration-250 hover:scale-[1.06] hover:border-[#fb7185]/55 hover:bg-[#fb7185]/15 active:scale-[0.95] sm:h-[3rem] sm:w-[3rem]"
 				>
-					<img class="h-[23px] w-[23px] sm:h-[25px] sm:w-[25px]" src="/images/apple-music-logo.svg" alt="" />
+					<img class="h-[1.4375rem] w-[1.4375rem] sm:h-[1.5625rem] sm:w-[1.5625rem]" src="/images/apple-music-logo.svg" alt="" />
 				</a>
 			</div>
 
 			<!-- Fixed-height status slot: progress / notice appear without
 			     reflowing anything above or below -->
-			<div class="mt-2 flex h-[22px] w-full items-center justify-center">
+			<div class="discography-status-slot mt-2 flex h-[1.375rem] w-full items-center justify-center">
 				{#if playingKey === `${focusedIndex}-${currentRecord.slug}`}
-					<div class="h-[2px] w-[200px] overflow-hidden rounded-full bg-white/15 sm:w-[240px]">
+					<div class="discography-audio-progress-track h-[0.125rem] w-[12.5rem] overflow-hidden rounded-full bg-white/15 sm:w-[15rem]">
 						<div
-							class="h-full bg-white transition-[width] duration-150"
+							class="discography-audio-progress-fill h-full bg-white transition-[width] duration-150"
 							style="width: {audioProgress * 100}%;"
 						></div>
 					</div>
 				{:else if audioNotice}
 					<p
-						class="font-darker-grotesque text-[15px] font-medium leading-none tracking-[0.06em] text-white/60"
+						class="discography-audio-notice font-darker-grotesque text-[0.9375rem] font-medium leading-none tracking-[0.06em] text-white/60"
 						in:fade={{ duration: 160 }}
 						out:fade={{ duration: 160 }}
 					>
@@ -581,14 +582,14 @@
 
 		<!-- Bottom spacer: pairs with the mid spacer to keep the title dock
 		     centered above the slider -->
-		<div class="min-h-[8px] w-full flex-1" aria-hidden="true"></div>
+		<div class="discography-spacer-bottom min-h-[0.5rem] w-full flex-1" aria-hidden="true"></div>
 
 		<!-- Row 3: Draggable horizontal scrollbar anchored cleanly at the bottom -->
 		<div
-			class="discography-slider reveal-fade relative z-20 flex w-[calc(100%-44px)] max-w-[460px] shrink-0 items-center gap-3.5 md:gap-4"
+			class="discography-slider reveal-fade relative z-20 flex w-[calc(100%-2.75rem)] max-w-[28.75rem] shrink-0 items-center gap-3.5 md:gap-4"
 			style="--rd: 180ms;"
 		>
-			<span class="font-darker-grotesque text-[11px] font-medium tabular-nums tracking-[0.12em] text-white/50">
+			<span class="discography-slider-current font-darker-grotesque text-[0.6875rem] font-medium tabular-nums tracking-[0.12em] text-white/50">
 				{String(focusedIndex + 1).padStart(2, '0')}
 			</span>
 
@@ -602,11 +603,11 @@
 				aria-valuenow={focusedIndex + 1}
 				onpointerdown={onTrackPointerDown}
 				onkeydown={onKeydown}
-				class="group relative flex h-[32px] flex-1 cursor-grab touch-none items-center active:cursor-grabbing sm:h-[26px]"
+				class="discography-scrubber-track group relative flex h-[2rem] flex-1 cursor-grab touch-none items-center active:cursor-grabbing sm:h-[1.625rem]"
 			>
-				<div class="relative h-[2px] w-full rounded-full bg-white/20">
+				<div class="discography-scrubber-rail relative h-[0.125rem] w-full rounded-full bg-white/20">
 					<div
-						class="absolute inset-y-0 left-0 rounded-full bg-white/80"
+						class="discography-scrubber-fill absolute inset-y-0 left-0 rounded-full bg-white/80"
 						style="width: {progressRatio * 100}%;"
 					></div>
 
@@ -614,7 +615,7 @@
 						{#if idx % 5 === 0 || idx === MAX_INDEX}
 							<span
 								data-track={rec.slug}
-								class="pointer-events-none absolute top-1/2 h-[6px] w-px -translate-x-1/2 -translate-y-1/2 bg-white/30"
+								class="discography-scrubber-tick pointer-events-none absolute top-1/2 h-[0.375rem] w-px -translate-x-1/2 -translate-y-1/2 bg-white/30"
 								style="left: {(idx / MAX_INDEX) * 100}%;"
 							></span>
 						{/if}
@@ -622,14 +623,14 @@
 				</div>
 
 				<div
-					class="pointer-events-none absolute top-1/2 h-[10px] w-[48px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_20px_rgba(255,255,255,0.35)] transition-[height,width] duration-200 group-hover:h-[12px] sm:w-[54px] {isThumbDragging
-						? 'h-[12px] w-[60px]'
+					class="discography-scrubber-thumb pointer-events-none absolute top-1/2 h-[0.625rem] w-[3rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_1.25rem_rgba(255,255,255,0.35)] transition-[height,width] duration-200 group-hover:h-[0.75rem] sm:w-[3.375rem] {isThumbDragging
+						? 'h-[0.75rem] w-[3.75rem]'
 						: ''}"
 					style="left: {progressRatio * 100}%;"
 				></div>
 			</div>
 
-			<span class="font-darker-grotesque text-[11px] font-medium tabular-nums tracking-[0.12em] text-white/50">
+			<span class="discography-slider-total font-darker-grotesque text-[0.6875rem] font-medium tabular-nums tracking-[0.12em] text-white/50">
 				{String(records.length).padStart(2, '0')}
 			</span>
 		</div>
@@ -651,15 +652,15 @@
 
 	.record-front {
 		backface-visibility: hidden;
-		-webkit-box-reflect: below 8px linear-gradient(transparent 78%, rgba(0, 0, 0, 0.2));
+		-webkit-box-reflect: below 0.5rem linear-gradient(transparent 78%, rgba(0, 0, 0, 0.2));
 	}
 
 	.record-spine {
 		backface-visibility: hidden;
 		box-shadow:
-			inset 1px 0 0 rgba(255, 255, 255, 0.14),
-			inset -1px 0 0 rgba(0, 0, 0, 0.65),
-			0 22px 44px -18px rgba(0, 0, 0, 0.9);
+			inset 0.0625rem 0 0 rgba(255, 255, 255, 0.14),
+			inset -0.0625rem 0 0 rgba(0, 0, 0, 0.65),
+			0 1.375rem 2.75rem -1.125rem rgba(0, 0, 0, 0.9);
 		transition:
 			border-color 0.22s ease,
 			background-color 0.22s ease;

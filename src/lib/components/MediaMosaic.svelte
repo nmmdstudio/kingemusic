@@ -108,14 +108,20 @@
 	let hoveredIndex = $state<number | null>(null);
 	let lightboxIndex = $state<number | null>(null);
 
-	// Desktop filter sliding pill geometry.
+	// Desktop filter sliding pill geometry (converted to rem).
 	let filterEls = $state<Record<string, HTMLButtonElement | null>>({});
 	let filterTick = $state(0);
 	const filterPillStyle = $derived.by(() => {
 		void filterTick;
 		const el = filterEls[activeFilter];
 		if (!el) return 'opacity: 0;';
-		return `transform: translateX(${el.offsetLeft}px); width: ${el.offsetWidth}px; opacity: 1;`;
+		const rootPx =
+			typeof document !== 'undefined'
+				? parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+				: 16;
+		const leftRem = Number((el.offsetLeft / rootPx).toFixed(4));
+		const widthRem = Number((el.offsetWidth / rootPx).toFixed(4));
+		return `transform: translateX(${leftRem}rem); width: ${widthRem}rem; opacity: 1;`;
 	});
 
 	let sectionEl = $state<HTMLElement | null>(null);
@@ -310,40 +316,41 @@
      Arrange/Scatter toggle, and full-bleed touch-swipe lightbox. -->
 <section
 	bind:this={sectionEl}
+	data-component="MediaMosaic"
 	aria-label="Media archive mosaic"
-	class="section-media section-media-mosaic relative flex h-[100svh] w-full flex-col overflow-hidden border-t border-[#b8b8b8] pb-[max(18px,env(safe-area-inset-bottom))] pt-[var(--nav-h)] lg:pb-[26px]"
+	class="section-media section-media-mosaic relative flex h-[100svh] w-full flex-col overflow-hidden border-t border-[#b8b8b8] pb-[max(1.125rem,env(safe-area-inset-bottom))] pt-[var(--nav-h)] lg:pb-[1.625rem]"
 >
 	<!-- Tasteful darkroom backdrop texture (strictly behind photography) -->
-	<div class="surface-grain absolute inset-0 z-0 opacity-[0.14]" aria-hidden="true"></div>
+	<div class="media-grain-overlay surface-grain absolute inset-0 z-0 opacity-[0.14]" aria-hidden="true"></div>
 
 	<!-- ==================== DESKTOP (>=1024px) COLLAGE STAGE (STRICTLY POST-NAVBAR) ==================== -->
-	<div class="relative z-10 hidden min-h-0 flex-1 flex-col lg:flex">
+	<div class="media-desktop-view relative z-10 hidden min-h-0 flex-1 flex-col lg:flex">
 		<!-- Post-navbar collage area centered strictly above bottom controls -->
-		<div class="relative min-h-0 flex-1">
+		<div class="media-desktop-canvas-wrap relative min-h-0 flex-1">
 			<div
-				class="media-glow-core reveal-fade pointer-events-none absolute left-1/2 top-1/2 h-[560px] w-[860px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/[0.045] blur-[160px]"
-				style="margin-left: {-px * 28}px; margin-top: {-py * 20}px;"
+				class="media-glow-core reveal-fade pointer-events-none absolute left-1/2 top-1/2 h-[35rem] w-[53.75rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/[0.045] blur-[10rem]"
+				style="margin-left: {(-px * 1.75).toFixed(4)}rem; margin-top: {(-py * 1.25).toFixed(4)}rem;"
 				aria-hidden="true"
 			></div>
 
 			{#if isArranged}
 				<div
-					class="pointer-events-none absolute inset-x-0 top-[2.5%] z-20"
+					class="media-category-headers pointer-events-none absolute inset-x-0 top-[2.5%] z-20"
 					in:fade={{ duration: 320, delay: 140 }}
 					out:fade={{ duration: 160 }}
 					aria-hidden="true"
 				>
-					<div class="absolute left-[4.6%] flex w-[20.4%] items-baseline justify-between border-b border-white/25 pb-1.5">
-						<span class="font-serif-display text-[19px] font-semibold uppercase tracking-[0.08em] text-white">LIVE</span>
-						<span class="font-inter text-[10px] tabular-nums tracking-[0.16em] text-white/45">04</span>
+					<div class="media-category-header-live absolute left-[4.6%] flex w-[20.4%] items-baseline justify-between border-b border-white/25 pb-1.5">
+						<span class="font-serif-display text-[1.1875rem] font-semibold uppercase tracking-[0.08em] text-white">LIVE</span>
+						<span class="font-inter text-[0.625rem] tabular-nums tracking-[0.16em] text-white/45">04</span>
 					</div>
-					<div class="absolute left-[29.8%] flex w-[32.5%] items-baseline justify-between border-b border-white/25 pb-1.5">
-						<span class="font-serif-display text-[19px] font-semibold uppercase tracking-[0.08em] text-white">VIDEO</span>
-						<span class="font-inter text-[10px] tabular-nums tracking-[0.16em] text-white/45">08</span>
+					<div class="media-category-header-video absolute left-[29.8%] flex w-[32.5%] items-baseline justify-between border-b border-white/25 pb-1.5">
+						<span class="font-serif-display text-[1.1875rem] font-semibold uppercase tracking-[0.08em] text-white">VIDEO</span>
+						<span class="font-inter text-[0.625rem] tabular-nums tracking-[0.16em] text-white/45">08</span>
 					</div>
-					<div class="absolute left-[66.4%] flex w-[29.0%] items-baseline justify-between border-b border-white/25 pb-1.5">
-						<span class="font-serif-display text-[19px] font-semibold uppercase tracking-[0.08em] text-white">REEL</span>
-						<span class="font-inter text-[10px] tabular-nums tracking-[0.16em] text-white/45">06</span>
+					<div class="media-category-header-reel absolute left-[66.4%] flex w-[29.0%] items-baseline justify-between border-b border-white/25 pb-1.5">
+						<span class="font-serif-display text-[1.1875rem] font-semibold uppercase tracking-[0.08em] text-white">REEL</span>
+						<span class="font-inter text-[0.625rem] tabular-nums tracking-[0.16em] text-white/45">06</span>
 					</div>
 				</div>
 			{/if}
@@ -378,20 +385,20 @@
 					class:is-dimmed={!matchesFilter}
 					class:is-filtered-match={activeFilter !== 'all' && matchesFilter}
 					class:is-hovered={isHovered}
-					style="left: {tile.left}%; top: {tile.top}%; width: clamp({tile.minPx}px, {tile.widthVw}vw, {tile.maxPx}px);
-						aspect-ratio: {aspect[tile.kind]}; --rot: {tile.rot}deg; --dx: {tile.dx}px; --dy: {tile.dy}px; --z: {tile.z}; --rd: {i * 34}ms; --move-d: {i * 16}ms;"
+					style="left: {tile.left}%; top: {tile.top}%; width: clamp({(tile.minPx / 16).toFixed(4)}rem, {tile.widthVw}vw, {(tile.maxPx / 16).toFixed(4)}rem);
+						aspect-ratio: {aspect[tile.kind]}; --rot: {tile.rot}deg; --dx: {(tile.dx / 16).toFixed(4)}rem; --dy: {(tile.dy / 16).toFixed(4)}rem; --z: {tile.z}; --rd: {i * 34}ms; --move-d: {i * 16}ms;"
 				>
 					<figure
-						class="media-tile-card relative h-full w-full overflow-hidden rounded-[8px] border border-[#c8c8c8] bg-[#141416]"
+						class="media-tile-card relative h-full w-full overflow-hidden rounded-[0.5rem] border border-[#c8c8c8] bg-[#141416]"
 					>
 						<img
-							class="pointer-events-none h-full w-full object-cover"
+							class="media-tile-image pointer-events-none h-full w-full object-cover"
 							src={tile.src}
 							alt={tile.alt}
 							draggable="false"
 						/>
 						<span
-							class="media-kind-badge pointer-events-none absolute right-2 top-2 inline-flex items-center gap-1 rounded-[5px] border border-white/25 bg-[#0f0f10]/80 px-2 py-[3px] font-inter text-[9px] font-semibold uppercase tracking-[0.2em] text-white/90 opacity-0 backdrop-blur-sm transition-opacity duration-250"
+							class="media-kind-badge pointer-events-none absolute right-2 top-2 inline-flex items-center gap-1 rounded-[0.3125rem] border border-white/25 bg-[#0f0f10]/80 px-2 py-[0.1875rem] font-inter text-[0.5625rem] font-semibold uppercase tracking-[0.2em] text-white/90 opacity-0 backdrop-blur-sm transition-opacity duration-250"
 						>
 							{#if tile.kind === 'video' || tile.kind === 'reel'}
 								<svg class="h-2 w-2" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">
@@ -401,16 +408,16 @@
 							{tile.kind}
 						</span>
 						<figcaption
-							class="media-caption pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent px-3 pb-[10px] pt-10 opacity-0 transition-opacity duration-300"
+							class="media-caption pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent px-3 pb-[0.625rem] pt-10 opacity-0 transition-opacity duration-300"
 						>
-							<p class="font-darker-grotesque text-[17px] font-semibold lowercase leading-[1.15] tracking-[0.02em] text-white">
+							<p class="font-darker-grotesque text-[1.0625rem] font-semibold lowercase leading-[1.15] tracking-[0.02em] text-white">
 								{tile.alt}
 							</p>
-							<div class="mt-1 flex items-center justify-between">
-								<span class="font-inter text-[9px] font-semibold uppercase tracking-[0.22em] text-white/55">
+							<div class="media-caption-meta mt-1 flex items-center justify-between">
+								<span class="font-inter text-[0.5625rem] font-semibold uppercase tracking-[0.22em] text-white/55">
 									{tile.kind}
 								</span>
-								<span class="font-inter text-[9px] font-medium uppercase tracking-[0.18em] text-white/75">
+								<span class="font-inter text-[0.5625rem] font-medium uppercase tracking-[0.18em] text-white/75">
 									expand ↗
 								</span>
 							</div>
@@ -423,16 +430,16 @@
 
 		<!-- Desktop bottom controls: Filter pill group + standalone Arrange / Scatter toggle -->
 		<div
-			class="reveal-fade relative z-[75] flex shrink-0 items-center justify-center gap-3.5 pt-2"
+			class="media-desktop-controls reveal-fade relative z-[75] flex shrink-0 items-center justify-center gap-3.5 pt-2"
 			style="--rd: 220ms;"
 		>
 			<div
-				class="flex items-center rounded-[10px] border border-[#c8c8c8]/50 bg-[#0f0f10]/88 p-1.5 shadow-[0_24px_60px_-18px_rgba(0,0,0,0.9)] backdrop-blur-md"
+				class="media-filter-dock flex items-center rounded-[0.625rem] border border-[#c8c8c8]/50 bg-[#0f0f10]/88 p-1.5 shadow-[0_1.5rem_3.75rem_-1.125rem_rgba(0,0,0,0.9)] backdrop-blur-md"
 			>
-				<div class="relative flex items-center" role="tablist" aria-label="Filter media collage">
+				<div class="media-filter-tablist relative flex items-center" role="tablist" aria-label="Filter media collage">
 					<span
 						aria-hidden="true"
-						class="pointer-events-none absolute left-0 top-0 h-[38px] rounded-[6px] bg-white transition-[transform,width,opacity] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]"
+						class="media-filter-pill pointer-events-none absolute left-0 top-0 h-[2.375rem] rounded-[0.375rem] bg-white transition-[transform,width,opacity] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]"
 						style={filterPillStyle}
 					></span>
 					{#each filters as f (f.id)}
@@ -445,13 +452,13 @@
 								activeFilter = f.id;
 								hoveredIndex = null;
 							}}
-							class="relative z-10 flex h-[38px] items-center gap-1.5 rounded-[6px] px-4 font-darker-grotesque text-[16px] font-medium lowercase tracking-[0.05em] transition-colors duration-250 active:scale-[0.97] {activeFilter === f.id
+							class="media-filter-tab relative z-10 flex h-[2.375rem] items-center gap-1.5 rounded-[0.375rem] px-4 font-darker-grotesque text-[1rem] font-medium lowercase tracking-[0.05em] transition-colors duration-250 active:scale-[0.97] {activeFilter === f.id
 								? 'text-[#111111]'
 								: 'text-white/70 hover:text-white'}"
 						>
 							<span>{f.label}</span>
 							<span
-								class="font-inter text-[10px] tabular-nums {activeFilter === f.id
+								class="font-inter text-[0.625rem] tabular-nums {activeFilter === f.id
 									? 'text-[#111111]/60'
 									: 'text-white/35'}"
 							>
@@ -466,7 +473,7 @@
 				type="button"
 				onclick={toggleArrangeScatter}
 				aria-pressed={isArranged}
-				class="group flex h-[50px] items-center gap-2.5 rounded-[10px] border px-5 font-darker-grotesque text-[16px] font-medium lowercase tracking-[0.06em] shadow-[0_24px_60px_-18px_rgba(0,0,0,0.9)] backdrop-blur-md transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.95] {isArranged
+				class="media-arrange-toggle group flex h-[3.125rem] items-center gap-2.5 rounded-[0.625rem] border px-5 font-darker-grotesque text-[1rem] font-medium lowercase tracking-[0.06em] shadow-[0_1.5rem_3.75rem_-1.125rem_rgba(0,0,0,0.9)] backdrop-blur-md transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.95] {isArranged
 					? 'border-white bg-white text-[#111111] hover:bg-white/90'
 					: 'border-[#c8c8c8]/55 bg-[#0f0f10]/88 text-white hover:border-white hover:bg-white/[0.08]'}"
 			>
@@ -507,9 +514,9 @@
 	</div>
 
 	<!-- ==================== MOBILE & TABLET (<1024px) RIGHT-SCROLLABLE 100svh CANVAS ==================== -->
-	<div class="relative z-10 flex min-h-0 w-full flex-1 flex-col lg:hidden">
+	<div class="media-mobile-view relative z-10 flex min-h-0 w-full flex-1 flex-col lg:hidden">
 		<!-- Right-scrollable panoramic canvas (strictly 100svh so pages snap cleanly) -->
-		<div class="relative min-h-0 flex-1">
+		<div class="media-mobile-stage relative min-h-0 flex-1">
 			<div
 				bind:this={mobileScrollEl}
 				data-horizontal-scroll
@@ -518,29 +525,29 @@
 			>
 				{#if isArranged}
 					<!-- Ordered category galleries laid out horizontally -->
-					<div class="flex h-full w-max items-stretch gap-7 pr-6">
+					<div class="media-mobile-arranged-track flex h-full w-max items-stretch gap-7 pr-6">
 						{#each categories as cat (cat.kind)}
 							{@const items = tiles.filter(
 								(t) => t.kind === cat.kind && (activeFilter === 'all' || activeFilter === cat.kind)
 							)}
 							{#if items.length > 0}
-								<div class="flex h-full flex-col justify-center">
-									<div class="mb-2.5 flex items-baseline justify-between border-b border-white/25 pb-1">
-										<h3 class="font-serif-display text-[19px] font-semibold uppercase tracking-[0.08em] text-white">
+								<div class="media-mobile-category-group flex h-full flex-col justify-center">
+									<div class="media-mobile-category-heading mb-2.5 flex items-baseline justify-between border-b border-white/25 pb-1">
+										<h3 class="font-serif-display text-[1.1875rem] font-semibold uppercase tracking-[0.08em] text-white">
 											{cat.label}
 										</h3>
-										<span class="font-inter text-[10px] tabular-nums tracking-[0.16em] text-white/45">
+										<span class="font-inter text-[0.625rem] tabular-nums tracking-[0.16em] text-white/45">
 											{cat.count}
 										</span>
 									</div>
-									<div class="grid auto-cols-max grid-flow-col grid-rows-2 items-center gap-3">
+									<div class="media-mobile-category-grid grid auto-cols-max grid-flow-col grid-rows-2 items-center gap-3">
 										{#each items as tile (tile.src)}
 											<button
 												type="button"
 												onclick={() => openLightbox(tile.index)}
 												aria-label="Inspect {tile.alt}"
-												class="overflow-hidden rounded-[8px] border border-[#c8c8c8]/80 bg-[#141416] p-0 text-left transition-transform duration-200 active:scale-[0.97]"
-												style="width: {tile.kind === 'video' ? '210px' : '114px'}; aspect-ratio: {aspect[tile.kind]};"
+												class="media-mobile-card overflow-hidden rounded-[0.5rem] border border-[#c8c8c8]/80 bg-[#141416] p-0 text-left transition-transform duration-200 active:scale-[0.97]"
+												style="width: {tile.kind === 'video' ? '13.125rem' : '7.125rem'}; aspect-ratio: {aspect[tile.kind]};"
 											>
 												<img class="h-full w-full object-cover" src={tile.src} alt={tile.alt} />
 											</button>
@@ -552,18 +559,18 @@
 					</div>
 				{:else}
 					<!-- Panoramic 2-row jumbled darkroom collage canvas -->
-					<div class="flex h-full w-max items-center gap-4 pr-6">
+					<div class="media-mobile-scatter-track flex h-full w-max items-center gap-4 pr-6">
 						{#each mobileScatterColumns as col, colIdx (colIdx)}
 							<div
-								class="flex h-[88%] flex-col justify-center gap-4 {colIdx % 2 === 1 ? 'translate-y-2' : '-translate-y-2'}"
+								class="media-mobile-scatter-col flex h-[88%] flex-col justify-center gap-4 {colIdx % 2 === 1 ? 'translate-y-2' : '-translate-y-2'}"
 							>
 								{#each col as tile (tile.src)}
 									<button
 										type="button"
 										onclick={() => openLightbox(tile.index)}
 										aria-label="Inspect {tile.alt}"
-										class="overflow-hidden rounded-[8px] border border-[#c8c8c8]/85 bg-[#141416] p-0 text-left shadow-[0_18px_36px_-18px_rgba(0,0,0,0.9)] transition-transform duration-500 ease-[cubic-bezier(0.34,1.28,0.64,1)] active:scale-[0.97]"
-										style="width: {tile.kind === 'video' ? '220px' : '142px'}; aspect-ratio: {aspect[tile.kind]}; transform: rotate({tile.mobileRot}deg);"
+										class="media-mobile-scatter-card overflow-hidden rounded-[0.5rem] border border-[#c8c8c8]/85 bg-[#141416] p-0 text-left shadow-[0_1.125rem_2.25rem_-1.125rem_rgba(0,0,0,0.9)] transition-transform duration-500 ease-[cubic-bezier(0.34,1.28,0.64,1)] active:scale-[0.97]"
+										style="width: {tile.kind === 'video' ? '13.75rem' : '8.875rem'}; aspect-ratio: {aspect[tile.kind]}; transform: rotate({tile.mobileRot}deg);"
 									>
 										<img class="h-full w-full object-cover" src={tile.src} alt={tile.alt} />
 									</button>
@@ -576,23 +583,23 @@
 
 			<!-- Subtle right-edge scroll fade indicator -->
 			<div
-				class="pointer-events-none absolute inset-y-0 right-[13px] w-10 bg-gradient-to-l from-[#0f0f10]/85 to-transparent"
+				class="media-mobile-scroll-fade pointer-events-none absolute inset-y-0 right-[0.8125rem] w-10 bg-gradient-to-l from-[#0f0f10]/85 to-transparent"
 				aria-hidden="true"
 			></div>
 		</div>
 
 		<!-- Horizontal canvas progress hairline -->
-		<div class="mx-auto mt-1 mb-3 h-[2px] w-[120px] overflow-hidden rounded-full bg-white/15">
+		<div class="media-mobile-progress-rail mx-auto mt-1 mb-3 h-[0.125rem] w-[7.5rem] overflow-hidden rounded-full bg-white/15">
 			<div
-				class="h-full rounded-full bg-white/75 transition-[width] duration-100"
+				class="media-mobile-progress-fill h-full rounded-full bg-white/75 transition-[width] duration-100"
 				style="width: {Math.max(18, mobileScrollProgress * 100)}%;"
 			></div>
 		</div>
 
 		<!-- Bottom filter pills + standalone Arrange / Scatter toggle -->
-		<div class="flex flex-wrap items-center justify-center gap-2 px-4">
+		<div class="media-mobile-controls flex flex-wrap items-center justify-center gap-2 px-4">
 			<div
-				class="flex items-center gap-0.5 rounded-[10px] border border-[#c8c8c8]/40 bg-[#0f0f10]/88 p-1 backdrop-blur-md"
+				class="media-mobile-filter-group flex items-center gap-0.5 rounded-[0.625rem] border border-[#c8c8c8]/40 bg-[#0f0f10]/88 p-1 backdrop-blur-md"
 				role="tablist"
 				aria-label="Filter media"
 			>
@@ -605,12 +612,12 @@
 							activeFilter = f.id;
 							if (mobileScrollEl) mobileScrollEl.scrollTo({ left: 0, behavior: 'smooth' });
 						}}
-						class="flex h-[34px] items-center gap-1 rounded-[6px] px-2.5 font-darker-grotesque text-[14px] font-medium lowercase tracking-[0.04em] transition-colors active:scale-95 {activeFilter === f.id
+						class="media-mobile-filter-tab flex h-[2.125rem] items-center gap-1 rounded-[0.375rem] px-2.5 font-darker-grotesque text-[0.875rem] font-medium lowercase tracking-[0.04em] transition-colors active:scale-95 {activeFilter === f.id
 							? 'bg-white text-[#111111]'
 							: 'text-white/70'}"
 					>
 						<span>{f.label}</span>
-						<span class="font-inter text-[9.5px] tabular-nums opacity-60">{f.count}</span>
+						<span class="font-inter text-[0.59375rem] tabular-nums opacity-60">{f.count}</span>
 					</button>
 				{/each}
 			</div>
@@ -622,7 +629,7 @@
 					if (mobileScrollEl) mobileScrollEl.scrollTo({ left: 0, behavior: 'smooth' });
 				}}
 				aria-pressed={isArranged}
-				class="flex h-[42px] items-center gap-2 rounded-[10px] border px-3.5 font-darker-grotesque text-[14px] font-medium lowercase tracking-[0.06em] transition-all active:scale-95 {isArranged
+				class="media-mobile-arrange-toggle flex h-[2.625rem] items-center gap-2 rounded-[0.625rem] border px-3.5 font-darker-grotesque text-[0.875rem] font-medium lowercase tracking-[0.06em] transition-all active:scale-95 {isArranged
 					? 'border-white bg-white text-[#111111]'
 					: 'border-[#c8c8c8]/50 bg-[#0f0f10]/88 text-white'}"
 			>
@@ -658,21 +665,21 @@
 				const dx = (e.changedTouches[0]?.clientX ?? lbTouchStartX) - lbTouchStartX;
 				if (Math.abs(dx) > 45) stepLightbox(dx < 0 ? 1 : -1);
 			}}
-			class="fixed inset-0 z-[200] flex items-center justify-center bg-[#0f0f10]/94 p-4 backdrop-blur-xl sm:p-8"
+			class="media-lightbox-backdrop fixed inset-0 z-[200] flex items-center justify-center bg-[#0f0f10]/94 p-4 backdrop-blur-xl sm:p-8"
 			transition:fade={{ duration: 200 }}
 		>
 			<button
 				type="button"
 				aria-label="Close lightbox"
 				onclick={closeLightbox}
-				class="absolute inset-0 cursor-default border-0 bg-transparent p-0"
+				class="media-lightbox-dismiss absolute inset-0 cursor-default border-0 bg-transparent p-0"
 			></button>
 
 			<button
 				type="button"
 				onclick={closeLightbox}
 				aria-label="Close preview"
-				class="absolute right-4 top-[max(16px,env(safe-area-inset-top))] z-20 flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-[#0f0f10]/85 text-white/85 transition-all duration-200 hover:border-white hover:bg-white hover:text-[#111111] active:scale-95 sm:right-7 sm:top-7"
+				class="media-lightbox-close absolute right-4 top-[max(1rem,env(safe-area-inset-top))] z-20 flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-[#0f0f10]/85 text-white/85 transition-all duration-200 hover:border-white hover:bg-white hover:text-[#111111] active:scale-95 sm:right-7 sm:top-7"
 			>
 				<svg class="h-4 w-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
 					<path d="M3.5 3.5 12.5 12.5M12.5 3.5 3.5 12.5" />
@@ -684,7 +691,7 @@
 				type="button"
 				onclick={() => stepLightbox(-1)}
 				aria-label="Previous item"
-				class="absolute left-6 top-1/2 z-20 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-[#0f0f10]/70 font-serif-display text-[36px] leading-none text-white/75 transition-all duration-200 hover:border-white hover:bg-white/[0.08] hover:text-white active:scale-95 md:flex"
+				class="media-lightbox-prev absolute left-6 top-1/2 z-20 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-[#0f0f10]/70 font-serif-display text-[2.25rem] leading-none text-white/75 transition-all duration-200 hover:border-white hover:bg-white/[0.08] hover:text-white active:scale-95 md:flex"
 			>
 				<span class="-mt-1">‹</span>
 			</button>
@@ -692,50 +699,50 @@
 				type="button"
 				onclick={() => stepLightbox(1)}
 				aria-label="Next item"
-				class="absolute right-6 top-1/2 z-20 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-[#0f0f10]/70 font-serif-display text-[36px] leading-none text-white/75 transition-all duration-200 hover:border-white hover:bg-white/[0.08] hover:text-white active:scale-95 md:flex"
+				class="media-lightbox-next absolute right-6 top-1/2 z-20 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-[#0f0f10]/70 font-serif-display text-[2.25rem] leading-none text-white/75 transition-all duration-200 hover:border-white hover:bg-white/[0.08] hover:text-white active:scale-95 md:flex"
 			>
 				<span class="-mt-1">›</span>
 			</button>
 
 			{#key lightboxIndex}
 				<div
-					class="relative z-10 flex w-full max-w-[92vw] flex-col items-center md:max-w-[82vw]"
+					class="media-lightbox-dialog relative z-10 flex w-full max-w-[92vw] flex-col items-center md:max-w-[82vw]"
 					in:scale={{ start: 0.96, duration: 240 }}
 				>
-					<div class="overflow-hidden rounded-[10px] border border-[#c8c8c8]/70 bg-[#141416] shadow-[0_50px_120px_-24px_rgba(0,0,0,0.95)]">
+					<div class="media-lightbox-frame overflow-hidden rounded-[0.625rem] border border-[#c8c8c8]/70 bg-[#141416] shadow-[0_3.125rem_7.5rem_-1.5rem_rgba(0,0,0,0.95)]">
 						<img
 							src={activeTile.src}
 							alt={activeTile.alt}
-							class="block max-h-[66dvh] max-w-[90vw] object-contain md:max-h-[72vh] md:max-w-[78vw]"
+							class="media-lightbox-image block max-h-[66dvh] max-w-[90vw] object-contain md:max-h-[72vh] md:max-w-[78vw]"
 						/>
 					</div>
 
-					<div class="mt-4 flex w-full items-center justify-between gap-4 px-1 sm:mt-5">
-						<div class="min-w-0">
-							<p class="truncate font-serif-display text-[20px] font-semibold uppercase tracking-[0.03em] text-white sm:text-[24px]">
+					<div class="media-lightbox-meta mt-4 flex w-full items-center justify-between gap-4 px-1 sm:mt-5">
+						<div class="media-lightbox-title-group min-w-0">
+							<p class="truncate font-serif-display text-[1.25rem] font-semibold uppercase tracking-[0.03em] text-white sm:text-[1.5rem]">
 								{activeTile.alt}
 							</p>
-							<p class="mt-0.5 font-darker-grotesque text-[14px] lowercase tracking-[0.18em] text-white/55">
+							<p class="mt-0.5 font-darker-grotesque text-[0.875rem] lowercase tracking-[0.18em] text-white/55">
 								{activeTile.kind}
 							</p>
 						</div>
-						<div class="flex shrink-0 items-center gap-2">
+						<div class="media-lightbox-nav flex shrink-0 items-center gap-2">
 							<button
 								type="button"
 								onclick={() => stepLightbox(-1)}
 								aria-label="Previous item"
-								class="flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-[#0f0f10]/80 font-serif-display text-[26px] leading-none text-white/85 active:scale-95 md:hidden"
+								class="flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-[#0f0f10]/80 font-serif-display text-[1.625rem] leading-none text-white/85 active:scale-95 md:hidden"
 							>
 								<span class="-mt-1">‹</span>
 							</button>
-							<span class="font-inter text-[12px] font-medium tabular-nums tracking-[0.16em] text-white/55">
+							<span class="font-inter text-[0.75rem] font-medium tabular-nums tracking-[0.16em] text-white/55">
 								{String(activeVisiblePos + 1).padStart(2, '0')} / {String(visibleIndices.length).padStart(2, '0')}
 							</span>
 							<button
 								type="button"
 								onclick={() => stepLightbox(1)}
 								aria-label="Next item"
-								class="flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-[#0f0f10]/80 font-serif-display text-[26px] leading-none text-white/85 active:scale-95 md:hidden"
+								class="flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-[#0f0f10]/80 font-serif-display text-[1.625rem] leading-none text-white/85 active:scale-95 md:hidden"
 							>
 								<span class="-mt-1">›</span>
 							</button>
@@ -758,11 +765,11 @@
 
 	.media-tile {
 		opacity: 0;
-		translate: 0 26px;
+		translate: 0 1.625rem;
 		z-index: var(--z);
 		transform: translate3d(
-			calc(var(--dx, 0px) + var(--px, 0) * var(--z) * 2.2px),
-			calc(var(--dy, 0px) + var(--py, 0) * var(--z) * 1.6px),
+			calc(var(--dx, 0rem) + var(--px, 0) * var(--z) * 0.1375rem),
+			calc(var(--dy, 0rem) + var(--py, 0) * var(--z) * 0.1rem),
 			0
 		);
 		transition:
@@ -783,8 +790,8 @@
 	.media-tile-card {
 		transform: rotate(var(--rot));
 		box-shadow:
-			0 26px 50px -26px rgba(0, 0, 0, 0.85),
-			0 4px 14px -8px rgba(0, 0, 0, 0.55);
+			0 1.625rem 3.125rem -1.625rem rgba(0, 0, 0, 0.85),
+			0 0.25rem 0.875rem -0.5rem rgba(0, 0, 0, 0.55);
 		transition:
 			transform 0.65s cubic-bezier(0.34, 1.28, 0.64, 1),
 			border-color 0.3s ease,
@@ -793,7 +800,7 @@
 
 	:global(.in-view) .media-tile.is-dimmed {
 		opacity: 0.11;
-		filter: blur(2.5px) saturate(0.2) brightness(0.5);
+		filter: blur(0.15625rem) saturate(0.2) brightness(0.5);
 		pointer-events: none;
 		transition-delay: 0ms;
 	}
@@ -806,7 +813,7 @@
 	@media (hover: hover) {
 		:global(.in-view) .media-mosaic-stage.has-hover .media-tile:not(.is-hovered):not(.is-dimmed) {
 			opacity: 0.26;
-			filter: blur(2.5px) saturate(0.45) brightness(0.55);
+			filter: blur(0.15625rem) saturate(0.45) brightness(0.55);
 			transition-delay: 0ms;
 		}
 
@@ -825,8 +832,8 @@
 			transform: rotate(0deg) scale(1.12);
 			border-color: rgba(255, 255, 255, 0.9);
 			box-shadow:
-				0 64px 120px -28px rgba(0, 0, 0, 0.96),
-				0 0 0 1px rgba(255, 255, 255, 0.18);
+				0 4rem 7.5rem -1.75rem rgba(0, 0, 0, 0.96),
+				0 0 0 0.0625rem rgba(255, 255, 255, 0.18);
 		}
 
 		.media-tile.is-hovered .media-caption,
@@ -841,8 +848,8 @@
 	}
 
 	.media-tile:focus-visible .media-tile-card {
-		outline: 2px solid rgba(255, 255, 255, 0.85);
-		outline-offset: 3px;
+		outline: 0.125rem solid rgba(255, 255, 255, 0.85);
+		outline-offset: 0.1875rem;
 	}
 
 	@media (prefers-reduced-motion: reduce) {

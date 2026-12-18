@@ -22,7 +22,7 @@
 
 html,
 body {
-	--nav-h: calc(114px + env(safe-area-inset-top, 0px));
+	--nav-h: calc(7.125rem + env(safe-area-inset-top, 0rem));
 	background-color: #0f0f10;
 	color-scheme: dark;
 	-webkit-tap-highlight-color: transparent;
@@ -30,16 +30,16 @@ body {
 	scrollbar-color: rgba(255, 255, 255, 0.22) #0f0f10;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 48rem) {
 	html,
 	body {
-		--nav-h: 152px;
+		--nav-h: 9.5rem;
 	}
 }
 
 ::-webkit-scrollbar {
-	width: 6px;
-	height: 6px;
+	width: 0.375rem;
+	height: 0.375rem;
 }
 
 ::-webkit-scrollbar-track {
@@ -48,7 +48,7 @@ body {
 
 ::-webkit-scrollbar-thumb {
 	background: rgba(255, 255, 255, 0.2);
-	border-radius: 9999px;
+	border-radius: 9999rem;
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -72,15 +72,15 @@ a {
 }
 
 :focus-visible {
-	outline: 1.5px solid rgba(255, 255, 255, 0.72);
-	outline-offset: 3px;
+	outline: 0.09375rem solid rgba(255, 255, 255, 0.72);
+	outline-offset: 0.1875rem;
 }
 
 /* Tasteful scoped film grain for dark architectural backdrops (sits behind
    artwork, photos, 3D sculpture, and UI controls rather than muddying them). */
 .surface-grain {
 	background-image: url('/images/grain-tile.png');
-	background-size: 128px;
+	background-size: 8rem;
 	pointer-events: none;
 }
 
@@ -93,9 +93,9 @@ a {
 .section-frame::before {
 	content: '';
 	position: absolute;
-	inset: 8px;
-	border: 1px solid rgba(200, 200, 200, 0.34);
-	border-radius: 10px;
+	inset: 0.5rem;
+	border: 0.0625rem solid rgba(200, 200, 200, 0.34);
+	border-radius: 0.625rem;
 	pointer-events: none;
 	z-index: 40;
 }
@@ -103,20 +103,20 @@ a {
 .section-frame::after {
 	content: '';
 	position: absolute;
-	inset: 13px;
-	border: 1px solid rgba(255, 255, 255, 0.06);
-	border-radius: 6px;
+	inset: 0.8125rem;
+	border: 0.0625rem solid rgba(255, 255, 255, 0.06);
+	border-radius: 0.375rem;
 	pointer-events: none;
 	z-index: 40;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 48rem) {
 	.section-frame::before {
-		inset: 14px;
+		inset: 0.875rem;
 	}
 
 	.section-frame::after {
-		inset: 22px;
+		inset: 1.375rem;
 	}
 }
 
@@ -125,7 +125,7 @@ a {
    .reveal with Tailwind translate utilities. */
 .reveal {
 	opacity: 0;
-	translate: 0 26px;
+	translate: 0 1.625rem;
 	transition:
 		opacity 0.55s ease,
 		translate 0.55s cubic-bezier(0.22, 1, 0.36, 1);

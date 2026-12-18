@@ -3,18 +3,29 @@
 	import Lenis from 'lenis';
 	import NavBar from '$lib/components/NavBar.svelte';
 	import Hero from '$lib/components/Hero.svelte';
+	import HeroRapStrings from '$lib/components/HeroRapStrings.svelte';
+	import { RAP_PRESET_ORDER } from '$lib/audio/rapStringEngines';
 	import Discography from '$lib/components/Discography.svelte';
 	import MediaMosaic from '$lib/components/MediaMosaic.svelte';
 	import AboutMe from '$lib/components/AboutMe.svelte';
 	import Footer from '$lib/components/Footer.svelte';
 
-	// Nav pages, in scroll order. Every section is strictly 100svh across
-	// mobile, tablet, and desktop so hijacked scroll snaps cleanly everywhere.
-	const sectionIds = ['home', 'discography', 'media-mosaic', 'aboutme', 'footer'] as const;
+	// Nav pages, in scroll order: current Home + 10 rap-inspired audio string pages,
+	// followed by Discography, Media, About Me, and Footer.
+	const rapSectionIds = RAP_PRESET_ORDER.map((id) => `home-rap-${id}` as const);
+	const sectionIds = [
+		'home',
+		...rapSectionIds,
+		'discography',
+		'media-mosaic',
+		'aboutme',
+		'footer'
+	] as const;
 	type SectionId = (typeof sectionIds)[number];
 
 	let activeIndex = $state(0);
 	let scrollProgress = $state(0);
+	let heroSoundEnabled = $state(false);
 	let lenis: Lenis | null = null;
 
 	const activeSection = $derived.by(() => {
@@ -334,14 +345,14 @@
 	});
 </script>
 
-<div class="page-wrapper w-full overflow-x-clip bg-[#0f0f10]">
+<div data-component="PageShell" class="page-wrapper w-full overflow-x-clip bg-[#0f0f10]">
 	<!-- Hairline top scroll progress rail -->
 	<div
-		class="pointer-events-none fixed inset-x-0 top-0 z-[130] h-[2px] bg-white/[0.06]"
+		class="scroll-progress-rail pointer-events-none fixed inset-x-0 top-0 z-[130] h-[0.125rem] bg-white/[0.06]"
 		aria-hidden="true"
 	>
 		<div
-			class="h-full origin-left bg-white/80 will-change-transform"
+			class="scroll-progress-bar h-full origin-left bg-white/80 will-change-transform"
 			style="transform: scaleX({scrollProgress});"
 		></div>
 	</div>
@@ -349,12 +360,19 @@
 	<NavBar {activeSection} />
 
 	<main class="page-sections w-full">
-		<section id="home" class="navItem section-frame in-view"><Hero /></section>
-		<section id="discography" class="navItem section-frame">
+		<section id="home" class="page-section-home navItem section-frame in-view">
+			<Hero bind:soundEnabled={heroSoundEnabled} />
+		</section>
+		{#each RAP_PRESET_ORDER as preset (preset)}
+			<section id="home-rap-{preset}" class="page-section-home-rap navItem section-frame">
+				<HeroRapStrings {preset} bind:soundEnabled={heroSoundEnabled} />
+			</section>
+		{/each}
+		<section id="discography" class="page-section-discography navItem section-frame">
 			<Discography active={activeSection === 'discography'} />
 		</section>
-		<section id="media-mosaic" class="navItem section-frame"><MediaMosaic /></section>
-		<section id="aboutme" class="navItem section-frame"><AboutMe /></section>
-		<section id="footer" class="navItem section-frame"><Footer /></section>
+		<section id="media-mosaic" class="page-section-media navItem section-frame"><MediaMosaic /></section>
+		<section id="aboutme" class="page-section-aboutme navItem section-frame"><AboutMe /></section>
+		<section id="footer" class="page-section-footer navItem section-frame"><Footer /></section>
 	</main>
 </div>
