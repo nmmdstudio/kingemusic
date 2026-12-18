@@ -4,112 +4,104 @@
 
 	let { active = false } = $props();
 
-	type Track = {
+	type RecordItem = {
 		slug: string;
 		title: string;
 		duration: string;
 		image: string;
-		tag: string;
 	};
 
-	const catalog: Track[] = [
-		{ slug: 'dil-ki-aag', title: 'Dil Ki Aag', duration: '3:45', image: '/images/albumart-temp.png', tag: 'Single' },
-		{ slug: 'sukoon', title: 'Sukoon', duration: '3:01', image: '/images/cover-wishthebest.webp', tag: 'Single' },
-		{ slug: 'raja-beta', title: 'RAJA BETA', duration: '2:32', image: '/images/albumart-temp.png', tag: 'Single' },
-		{ slug: 'wish-the-best', title: 'Wish The Best', duration: '3:03', image: '/images/cover-wishthebest.webp', tag: 'New Release' },
-		{ slug: 'remember', title: 'Remember', duration: '2:28', image: '/images/albumart-temp.png', tag: 'Single' }
+	const baseCatalog: RecordItem[] = [
+		{ slug: 'dil-ki-aag', title: 'Dil Ki Aag', duration: '3:45', image: '/images/albumart-temp.png' },
+		{ slug: 'sukoon', title: 'Sukoon', duration: '3:01', image: '/images/cover-wishthebest.webp' },
+		{ slug: 'raja-beta', title: 'RAJA BETA', duration: '2:32', image: '/images/albumart-temp.png' },
+		{ slug: 'remember', title: 'Remember', duration: '2:28', image: '/images/cover-wishthebest.webp' },
+		{ slug: 'wish-the-best', title: 'Wish The Best', duration: '3:03', image: '/images/cover-wishthebest.webp' }
 	];
 
-	type Cover = Track & { slot: number };
+	// 30-record archive shelf cycling the released artworks across the catalog.
+	const records: RecordItem[] = Array.from({ length: 30 }, (_, i) => {
+		const base = baseCatalog[i % baseCatalog.length];
+		const altImage =
+			i % 2 === 0 ? '/images/albumart-temp.png' : '/images/cover-wishthebest.webp';
+		return {
+			...base,
+			image: i === 14 ? '/images/cover-wishthebest.webp' : altImage
+		};
+	});
 
-	// Cover flow: ten slots cycling the catalog with alternating artwork.
-	const covers: Cover[] = [
-		{ ...catalog[0], image: '/images/albumart-temp.png', slot: 0 },
-		{ ...catalog[1], image: '/images/cover-wishthebest.webp', slot: 1 },
-		{ ...catalog[2], image: '/images/albumart-temp.png', slot: 2 },
-		{ ...catalog[3], image: '/images/cover-wishthebest.webp', slot: 3 },
-		{ ...catalog[4], image: '/images/albumart-temp.png', slot: 4 },
-		{ ...catalog[0], image: '/images/cover-wishthebest.webp', slot: 5 },
-		{ ...catalog[1], image: '/images/albumart-temp.png', slot: 6 },
-		{ ...catalog[2], image: '/images/cover-wishthebest.webp', slot: 7 },
-		{ ...catalog[3], image: '/images/albumart-temp.png', slot: 8 },
-		{ ...catalog[4], image: '/images/cover-wishthebest.webp', slot: 9 }
-	];
+	const INITIAL_INDEX = 14;
+	const MAX_INDEX = records.length - 1;
+	const DESKTOP_MIN_SPINE_HEIGHT = 400;
 
-	const SIDE_SCALE = 0.56;
-	const SCALE_STEP = 0.065;
-	const TILT = 40;
-
-	let focused = $state(0);
-	let stageWidth = $state(900);
+	// Continuous float position (0 .. 29) drives the real-time 3D book-binder fold.
+	let scrollPos = $state(INITIAL_INDEX);
+	let targetPos = INITIAL_INDEX;
+	let stageWidth = $state(1440);
+	let stageHeight = $state(900);
 	let stageEl = $state<HTMLElement | null>(null);
+	let trackEl = $state<HTMLElement | null>(null);
 
-	// 3D pointer micro-tilt & specular sheen on the active cover.
-	let tiltX = $state(0);
-	let tiltY = $state(0);
-	let sheenX = $state(50);
-	let sheenY = $state(50);
-	let focusedHovered = $state(false);
-
-	// Horizontal drag-to-scrub on the coverflow stage.
-	let isDragging = $state(false);
-	let dragDelta = $state(0);
+	// Pointer drag state for stage coverflow & bottom scrollbar.
+	let isStageDragging = $state(false);
+	let isThumbDragging = $state(false);
 	let dragStartX = 0;
+	let dragStartY = 0;
+	let dragStartPos = 0;
+	let dragAxisLocked: 'x' | 'y' | null = null;
 	let didDrag = false;
 
-	// Audio sample preview (gracefully checks /audio/<slug>.mp3 per static/audio/README.txt).
+	// Hover state for stacked spines.
+	let hoveredIndex = $state<number | null>(null);
+
+	// Audio preview (gracefully checks /audio/<slug>.mp3).
 	let audioEl: HTMLAudioElement | null = null;
-	let playingSlug = $state<string | null>(null);
+	let playingKey = $state<string | null>(null);
 	let audioProgress = $state(0);
 	let audioNotice = $state<string | null>(null);
 	let noticeTimer: ReturnType<typeof setTimeout> | null = null;
 
-	let reducedMotion = false;
+	const focusedIndex = $derived(Math.max(0, Math.min(MAX_INDEX, Math.round(scrollPos))));
+	const currentRecord = $derived(records[focusedIndex]);
+	const progressRatio = $derived(MAX_INDEX > 0 ? scrollPos / MAX_INDEX : 0);
 
-	const currentCover = $derived(covers[focused]);
-	const sideOffset = $derived(Math.max(150, Math.min(255, stageWidth * 0.27)));
-	const sideStep = $derived(Math.max(60, Math.min(96, stageWidth * 0.1)));
+	const isMobile = $derived(stageWidth < 640);
+	const isTablet = $derived(stageWidth >= 640 && stageWidth < 1024);
 
-	onMount(() => {
-		reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-		audioEl = new Audio();
-		audioEl.preload = 'none';
-
-		const onTimeUpdate = () => {
-			if (!audioEl || !audioEl.duration) return;
-			audioProgress = audioEl.currentTime / audioEl.duration;
-		};
-		const onEnded = () => {
-			playingSlug = null;
-			audioProgress = 0;
-		};
-		audioEl.addEventListener('timeupdate', onTimeUpdate);
-		audioEl.addEventListener('ended', onEnded);
-
-		const ro = new ResizeObserver((entries) => {
-			const w = entries[0]?.contentRect.width;
-			if (w) stageWidth = w;
-		});
-		if (stageEl) ro.observe(stageEl);
-
-		return () => {
-			ro.disconnect();
-			if (noticeTimer) clearTimeout(noticeTimer);
-			if (audioEl) {
-				audioEl.pause();
-				audioEl.removeEventListener('timeupdate', onTimeUpdate);
-				audioEl.removeEventListener('ended', onEnded);
-				audioEl = null;
-			}
-		};
+	// Responsive physical dimensions:
+	// - Desktop (>=1024): giant 1.5x LP centerpiece + 2x slim spines tapering to >=400px.
+	// - Tablet (640..1023): generous centered LP + slim proportional spines.
+	// - Mobile (<640): bold ~70vw LP + 2-3 slim book-binder spines peeking on each side.
+	const coverSize = $derived.by(() => {
+		if (isMobile) return Math.round(Math.min(stageWidth * 0.68, stageHeight * 0.39, 300));
+		if (isTablet) return Math.round(Math.min(stageWidth * 0.54, stageHeight * 0.49, 500));
+		return Math.round(Math.min(stageWidth * 0.54, stageHeight * 0.585, 740));
 	});
 
-	function showNotice(msg: string) {
-		audioNotice = msg;
-		if (noticeTimer) clearTimeout(noticeTimer);
-		noticeTimer = setTimeout(() => {
-			audioNotice = null;
-		}, 2800);
+	const spineWidth = $derived.by(() => {
+		if (isMobile) return 18;
+		if (isTablet) return 21;
+		return Math.round(Math.max(20, Math.min(24, stageWidth * 0.0165)));
+	});
+
+	const centerGap = $derived.by(() => {
+		if (isMobile) return 24;
+		if (isTablet) return 68;
+		return Math.round(Math.max(96, Math.min(165, stageWidth * 0.098)));
+	});
+
+	const stackGap = $derived(isMobile ? 9 : isTablet ? 10 : 12);
+
+	function clampPos(v: number): number {
+		return Math.max(0, Math.min(MAX_INDEX, v));
+	}
+
+	function focusIndex(idx: number) {
+		const clamped = Math.max(0, Math.min(MAX_INDEX, idx));
+		targetPos = clamped;
+		if (playingKey && playingKey !== `${clamped}-${records[clamped].slug}`) {
+			stopAudio();
+		}
 	}
 
 	function stopAudio() {
@@ -117,19 +109,28 @@
 			audioEl.pause();
 			audioEl.currentTime = 0;
 		}
-		playingSlug = null;
+		playingKey = null;
 		audioProgress = 0;
 	}
 
-	async function togglePreview(track: Track) {
+	function showNotice(msg: string) {
+		audioNotice = msg;
+		if (noticeTimer) clearTimeout(noticeTimer);
+		noticeTimer = setTimeout(() => {
+			audioNotice = null;
+		}, 2400);
+	}
+
+	async function togglePreview(index: number, item: RecordItem) {
 		if (!audioEl) return;
-		if (playingSlug === track.slug) {
+		const key = `${index}-${item.slug}`;
+		if (playingKey === key) {
 			stopAudio();
 			return;
 		}
 		stopAudio();
 		audioNotice = null;
-		const src = `/audio/${track.slug}.mp3`;
+		const src = `/audio/${item.slug}.mp3`;
 		try {
 			const head = await fetch(src, { method: 'HEAD' });
 			if (!head.ok) {
@@ -138,535 +139,526 @@
 			}
 			audioEl.src = src;
 			await audioEl.play();
-			playingSlug = track.slug;
+			playingKey = key;
 		} catch {
 			showNotice('sample preview coming soon');
 		}
 	}
 
-	function focus(index: number): void {
-		const next = Math.max(0, Math.min(covers.length - 1, index));
-		if (next !== focused) {
-			focused = next;
-			tiltX = 0;
-			tiltY = 0;
-			if (playingSlug && playingSlug !== covers[next].slug) {
-				stopAudio();
+	onMount(() => {
+		const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+		audioEl = new Audio();
+		audioEl.preload = 'none';
+		const onTime = () => {
+			if (audioEl && audioEl.duration) audioProgress = audioEl.currentTime / audioEl.duration;
+		};
+		const onEnded = () => {
+			playingKey = null;
+			audioProgress = 0;
+		};
+		audioEl.addEventListener('timeupdate', onTime);
+		audioEl.addEventListener('ended', onEnded);
+
+		const ro = new ResizeObserver((entries) => {
+			const rect = entries[0]?.contentRect;
+			if (rect) {
+				stageWidth = rect.width || window.innerWidth;
+				stageHeight = rect.height || window.innerHeight;
 			}
+		});
+		if (stageEl) ro.observe(stageEl);
+
+		// Horizontal trackpad wheel scrubs the book-binder coverflow directly.
+		let wheelSnapTimer: ReturnType<typeof setTimeout> | null = null;
+		const onStageWheel = (e: WheelEvent) => {
+			if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+			e.preventDefault();
+			targetPos = clampPos(targetPos + e.deltaX * 0.005);
+			if (wheelSnapTimer) clearTimeout(wheelSnapTimer);
+			wheelSnapTimer = setTimeout(() => {
+				targetPos = Math.round(targetPos);
+			}, 140);
+		};
+		stageEl?.addEventListener('wheel', onStageWheel, { passive: false });
+
+		let raf = 0;
+		const tick = () => {
+			raf = requestAnimationFrame(tick);
+			if (document.hidden) return;
+			const diff = targetPos - scrollPos;
+			if (Math.abs(diff) > 0.0008) {
+				const factor = isStageDragging || isThumbDragging ? 0.34 : reducedMotion ? 0.5 : 0.14;
+				scrollPos += diff * factor;
+			} else if (scrollPos !== targetPos) {
+				scrollPos = targetPos;
+			}
+		};
+		raf = requestAnimationFrame(tick);
+
+		return () => {
+			cancelAnimationFrame(raf);
+			if (wheelSnapTimer) clearTimeout(wheelSnapTimer);
+			if (noticeTimer) clearTimeout(noticeTimer);
+			ro.disconnect();
+			stageEl?.removeEventListener('wheel', onStageWheel);
+			if (audioEl) {
+				audioEl.pause();
+				audioEl.removeEventListener('timeupdate', onTime);
+				audioEl.removeEventListener('ended', onEnded);
+				audioEl = null;
+			}
+		};
+	});
+
+	// Tasteful progressive height fall-off for stacked spines:
+	// On desktop, strictly >= 400px; on compact mobile/tablet, scales proportionally <= coverSize.
+	function spineHeight(index: number): number {
+		const abs = Math.abs(index - scrollPos);
+		const floor =
+			!isMobile && !isTablet
+				? Math.min(DESKTOP_MIN_SPINE_HEIGHT, coverSize)
+				: Math.round(coverSize * 0.72);
+		if (abs <= 0.01) return coverSize;
+		const span = Math.max(0, coverSize - floor);
+		const decay = Math.exp(-abs * 0.175);
+		return Math.round(floor + span * decay);
+	}
+
+	function recordX(index: number): number {
+		const d = index - scrollPos;
+		const abs = Math.abs(d);
+		const side = d < 0 ? -1 : d > 0 ? 1 : 0;
+		const t = Math.min(1, abs);
+		const eased = 1 - Math.pow(1 - t, 2.4);
+		const firstStackX = coverSize / 2 + centerGap + spineWidth / 2;
+		const stackPitch = spineWidth + stackGap;
+		if (abs <= 1) return side * eased * firstStackX;
+		return side * (firstStackX + (abs - 1) * stackPitch);
+	}
+
+	function recordTransform(index: number): string {
+		const d = index - scrollPos;
+		const abs = Math.abs(d);
+		const side = d < 0 ? -1 : d > 0 ? 1 : 0;
+		const t = Math.min(1, abs);
+		const eased = 1 - Math.pow(1 - t, 2.4);
+		const x = recordX(index);
+
+		const rotY = side * -90 * eased;
+		const z = (1 - eased) * 24 - eased * (coverSize * 0.56) - Math.max(0, abs - 1) * 4;
+		const liftY = !isMobile && abs > 0.65 && hoveredIndex === index ? -14 : 0;
+		const zIndex = 80 - Math.round(abs * 2) + (hoveredIndex === index ? 25 : 0);
+
+		return `transform: translate3d(${x}px, ${liftY}px, ${z}px) rotateY(${rotY}deg); z-index: ${zIndex};`;
+	}
+
+	function frontOpacity(index: number): number {
+		const abs = Math.abs(index - scrollPos);
+		if (abs >= 0.94) return 0;
+		return Math.max(0, 1 - Math.pow(abs / 0.94, 2.6));
+	}
+
+	function spineOpacity(index: number): number {
+		const abs = Math.abs(index - scrollPos);
+		if (abs <= 0.08) return 0;
+		const base = Math.min(1, (abs - 0.08) / 0.32);
+		const insetEdge = isMobile ? 20 : 38;
+		const halfLimit = stageWidth * 0.5 - insetEdge;
+		const edgeDist = halfLimit - Math.abs(recordX(index));
+		if (edgeDist <= -8) return 0;
+		const edgeFade = Math.max(0, Math.min(1, (edgeDist + 8) / (isMobile ? 28 : 52)));
+		const depthFade = Math.max(0.48, 1 - Math.max(0, abs - 1) * 0.032);
+		return Number((base * edgeFade * depthFade).toFixed(3));
+	}
+
+	// Stage pointer dragging (axis-locked on touch so vertical page scroll isn't hijacked).
+	function onStagePointerDown(e: PointerEvent) {
+		if ((e.target as HTMLElement).closest('a, .discography-bottom-bar')) return;
+		isStageDragging = true;
+		didDrag = false;
+		dragAxisLocked = null;
+		dragStartX = e.clientX;
+		dragStartY = e.clientY;
+		dragStartPos = targetPos;
+	}
+
+	function onWindowPointerMove(e: PointerEvent) {
+		if (isStageDragging) {
+			const dx = e.clientX - dragStartX;
+			const dy = e.clientY - dragStartY;
+			if (!dragAxisLocked && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
+				dragAxisLocked = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+			}
+			if (dragAxisLocked === 'y') {
+				isStageDragging = false;
+				return;
+			}
+			if (Math.abs(dx) > 6) didDrag = true;
+			const sensitivity = isMobile ? 75 : Math.max(95, coverSize * 0.22);
+			targetPos = clampPos(dragStartPos - dx / sensitivity);
+		} else if (isThumbDragging && trackEl) {
+			updateFromTrackClientX(e.clientX);
 		}
 	}
 
-	function focusTrackBySlug(slug: string): void {
-		// Jump to the nearest cover slot matching this track.
-		let bestIdx = covers.findIndex((c) => c.slug === slug);
-		let bestDist = Infinity;
-		covers.forEach((c, i) => {
-			if (c.slug === slug) {
-				const dist = Math.abs(i - focused);
-				if (dist < bestDist) {
-					bestDist = dist;
-					bestIdx = i;
-				}
-			}
-		});
-		if (bestIdx >= 0) focus(bestIdx);
+	function onWindowPointerUp() {
+		if (isStageDragging) {
+			isStageDragging = false;
+			dragAxisLocked = null;
+			targetPos = Math.round(targetPos);
+		}
+		if (isThumbDragging) {
+			isThumbDragging = false;
+			targetPos = Math.round(targetPos);
+		}
 	}
 
-	function coverStyle(d: number): string {
-		const dragShift = isDragging ? dragDelta * 0.42 : 0;
-		const abs = Math.abs(d);
-		const side = Math.sign(d);
-		const scale = d === 0 ? 1 : Math.max(0.32, SIDE_SCALE - (abs - 1) * SCALE_STEP);
-		const baseX = d === 0 ? 0 : side * (sideOffset + (abs - 1) * sideStep);
-		const x = baseX + dragShift;
-		const rotY = d === 0 ? tiltY : side * TILT;
-		const rotX = d === 0 ? tiltX : 0;
-		const translateZ = d === 0 ? (focusedHovered ? 24 : 0) : -abs * 45;
-		const opacity = Math.max(0, 1 - abs * 0.24);
-		const brightness = d === 0 ? 1 : Math.max(0.36, 0.74 - (abs - 1) * 0.13);
-		const zIndex = 50 - abs;
-		const pointerEvents = abs > 2 ? 'none' : 'auto';
-		return `transform: translate3d(${x}px, 0, ${translateZ}px) rotateX(${rotX}deg) rotateY(${rotY}deg) scale(${scale}); opacity: ${opacity}; filter: brightness(${brightness}); z-index: ${zIndex}; pointer-events: ${pointerEvents};`;
+	function updateFromTrackClientX(clientX: number) {
+		if (!trackEl) return;
+		const rect = trackEl.getBoundingClientRect();
+		const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+		targetPos = ratio * MAX_INDEX;
 	}
 
-	function onActivePointerMove(e: PointerEvent, isFocused: boolean) {
-		if (!isFocused || isDragging || reducedMotion) return;
-		const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-		const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
-		const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
-		tiltY = nx * 6.5;
-		tiltX = -ny * 5.5;
-		sheenX = ((e.clientX - rect.left) / rect.width) * 100;
-		sheenY = ((e.clientY - rect.top) / rect.height) * 100;
+	function onTrackPointerDown(e: PointerEvent) {
+		e.stopPropagation();
+		isThumbDragging = true;
+		updateFromTrackClientX(e.clientX);
 	}
 
-	function onActivePointerLeave(isFocused: boolean) {
-		if (!isFocused) return;
-		focusedHovered = false;
-		tiltX = 0;
-		tiltY = 0;
-	}
-
-	function onStagePointerDown(e: PointerEvent) {
-		if ((e.target as HTMLElement).closest('a, .discography-controls')) return;
-		isDragging = true;
-		didDrag = false;
-		dragStartX = e.clientX;
-		dragDelta = 0;
-	}
-
-	function onStagePointerMove(e: PointerEvent) {
-		if (!isDragging) return;
-		const raw = e.clientX - dragStartX;
-		if (Math.abs(raw) > 8) didDrag = true;
-		// Rubber-band resistance at stack boundaries.
-		const atStart = focused === 0 && raw > 0;
-		const atEnd = focused === covers.length - 1 && raw < 0;
-		dragDelta = atStart || atEnd ? raw * 0.28 : raw;
-	}
-
-	function onStagePointerUp() {
-		if (!isDragging) return;
-		if (dragDelta < -52) focus(focused + 1);
-		else if (dragDelta > 52) focus(focused - 1);
-		isDragging = false;
-		dragDelta = 0;
-	}
-
-	function onCoverClick(index: number) {
+	function onRecordClick(index: number) {
 		if (didDrag) {
 			didDrag = false;
 			return;
 		}
-		if (index === focused) {
-			togglePreview(covers[index]);
+		if (index === focusedIndex && Math.abs(scrollPos - index) < 0.15) {
+			togglePreview(index, records[index]);
 		} else {
-			focus(index);
+			focusIndex(index);
 		}
 	}
 
-	function onKeydown(event: KeyboardEvent): void {
+	function onKeydown(event: KeyboardEvent) {
 		if (!active) return;
 		const tag = (event.target as HTMLElement)?.tagName;
 		if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 		if (event.key === 'ArrowLeft') {
 			event.preventDefault();
-			focus(focused - 1);
+			focusIndex(focusedIndex - 1);
 		} else if (event.key === 'ArrowRight') {
 			event.preventDefault();
-			focus(focused + 1);
+			focusIndex(focusedIndex + 1);
 		}
 	}
 </script>
 
-<svelte:window onkeydown={onKeydown} onpointermove={onStagePointerMove} onpointerup={onStagePointerUp} />
+<svelte:window
+	onkeydown={onKeydown}
+	onpointermove={onWindowPointerMove}
+	onpointerup={onWindowPointerUp}
+/>
 
-<!-- Discography: tactile 3D cover flow synchronized with the tracklist panel.
-     Drag or click sleeves, use ← / →, tilt the active LP jacket, peek the vinyl,
-     and preview samples or jump straight to streaming. -->
+<!-- Discography: 30-record 3D book-binder shelf with editorial Cormorant Garamond
+     liner-note typography, unified obsidian listening dock, and draggable scrubber. -->
 <section
-	class="section-discography relative h-screen w-full overflow-hidden border-t border-[#b8b8b8]"
+	bind:this={stageEl}
+	aria-label="Discography coverflow"
+	class="section-discography relative h-[100svh] min-h-[640px] w-full overflow-hidden border-t border-[#b8b8b8]"
 >
-	<!-- Soft ambient gallery spotlight behind the active sleeve -->
+	<!-- Subtle background paper grain (strictly behind LP artwork and UI) -->
+	<div class="surface-grain absolute inset-0 z-0 opacity-[0.16]" aria-hidden="true"></div>
+
+	<!-- Subtle center gallery aura behind the focused record -->
 	<div
-		class="pointer-events-none absolute left-[42%] top-[48%] h-[520px] w-[520px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/[0.045] blur-[140px] transition-opacity duration-700"
-		style="opacity: {focusedHovered || playingSlug ? 0.9 : 0.55};"
+		class="pointer-events-none absolute left-1/2 top-[44%] h-[360px] w-[360px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/[0.045] blur-[120px] md:top-[48%] md:h-[620px] md:w-[620px] md:blur-[150px]"
 		aria-hidden="true"
 	></div>
 
-	<!-- Rotated serif section label -->
+	<!-- Full-width draggable 3D coverflow stage -->
 	<div
-		class="discography-label reveal-fade absolute left-[2.4%] top-1/2 z-30 flex h-[284px] w-[78px] -translate-y-1/2 items-center justify-center rounded-[7px] border border-[#c8c8c8] bg-[#0f0f10]/60 backdrop-blur-sm"
-		style="--rd: 40ms;"
-	>
-		<div
-			class="-rotate-90 whitespace-nowrap font-serif-display text-[28px] font-bold uppercase tracking-[0.04em] text-white"
-		>
-			DISCOGRAPHY
-		</div>
-	</div>
-
-	<!-- Cover flow stage (positioned cleanly between label and tracklist with zero overlap) -->
-	<div
-		bind:this={stageEl}
 		role="region"
-		aria-label="Album coverflow"
+		aria-label="Record shelf"
 		onpointerdown={onStagePointerDown}
-		class="discography-stage reveal absolute inset-y-0 left-[clamp(112px,9vw,160px)] right-[clamp(336px,23.5vw,390px)] select-none {isDragging
+		class="discography-stage reveal absolute inset-0 touch-pan-y select-none {isStageDragging
 			? 'cursor-grabbing'
 			: 'cursor-grab'}"
-		style="perspective: 1600px; --rd: 60ms;"
+		style="perspective: 2400px; --cover-s: {coverSize}px; --spine-w: {spineWidth}px; --rd: 60ms;"
 	>
-		{#each covers as cover, index (index)}
-			{@const dist = index - focused}
-			{@const isFocused = dist === 0}
-			{@const isPlaying = isFocused && playingSlug === cover.slug}
-			<button
-				type="button"
-				class="discography-cover discography-cover-{index + 1} cursor-pointer border-0 bg-transparent p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white/70 {isDragging
-					? 'is-dragging'
-					: ''}"
-				style={coverStyle(dist)}
-				onmouseenter={() => {
-					if (isFocused) focusedHovered = true;
-				}}
-				onpointermove={(e) => onActivePointerMove(e, isFocused)}
-				onpointerleave={() => onActivePointerLeave(isFocused)}
-				onclick={() => onCoverClick(index)}
-				aria-label={isFocused ? `Preview ${cover.title}` : `Focus ${cover.title}`}
-			>
-				<!-- Monochrome grooved vinyl disc peeking from behind the focused sleeve -->
-				{#if isFocused}
-					<div
-						class="vinyl-disc pointer-events-none absolute inset-[6%] -z-10 rounded-full border border-white/15 transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
-						style="transform: translateX({focusedHovered || isPlaying ? '24%' : '9%'}) scale({focusedHovered || isPlaying ? 0.98 : 0.94});"
-						aria-hidden="true"
-					>
-						<div class="vinyl-grooves h-full w-full rounded-full {isPlaying ? 'animate-slow-spin' : ''}">
-							<div
-								class="vinyl-label absolute left-1/2 top-1/2 h-[30%] w-[30%] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full border border-white/25"
-							>
-								<img class="h-full w-full object-cover opacity-80" src={cover.image} alt="" />
-								<div
-									class="absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/40 bg-[#0f0f10]"
-								></div>
-							</div>
-						</div>
-					</div>
-				{/if}
-
-				<!-- Sleeve surface + specular spotlight sheen -->
-				<div class="discography-art relative h-full w-full overflow-hidden rounded-[10px] border {isFocused
-						? 'border-white/75 shadow-[0_40px_90px_-28px_rgba(0,0,0,0.92)]'
-						: 'border-[#c8c8c8]/80 shadow-[0_24px_50px_-24px_rgba(0,0,0,0.85)]'} transition-[border-color,box-shadow] duration-500">
-					<img
-						class="h-full w-full object-cover"
-						src={cover.image}
-						alt="{cover.title} album artwork"
-						draggable="false"
-					/>
-					{#if isFocused}
-						<div
-							class="pointer-events-none absolute inset-0 transition-opacity duration-300"
-							style="opacity: {focusedHovered ? 1 : 0}; background: radial-gradient(circle at {sheenX}% {sheenY}%, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.04) 36%, transparent 66%);"
-							aria-hidden="true"
-						></div>
-					{/if}
-				</div>
-			</button>
-		{/each}
-
-		<!-- Prev / next chevrons anchored safely inside the stage -->
-		<button
-			type="button"
-			disabled={focused === 0}
-			class="discography-arrow discography-arrow-prev group absolute left-2 top-1/2 z-[60] flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-transparent font-serif-display text-[42px] leading-none text-white/35 transition-all duration-300 hover:border-white/30 hover:bg-white/[0.06] hover:text-white active:scale-95 disabled:pointer-events-none disabled:opacity-0"
-			onclick={() => focus(focused - 1)}
-			aria-label="Previous album"
-		>
-			<span class="-mt-1 transition-transform duration-200 group-hover:-translate-x-0.5">‹</span>
-		</button>
-		<button
-			type="button"
-			disabled={focused === covers.length - 1}
-			class="discography-arrow discography-arrow-next group absolute right-2 top-1/2 z-[60] flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-transparent font-serif-display text-[42px] leading-none text-white/35 transition-all duration-300 hover:border-white/30 hover:bg-white/[0.06] hover:text-white active:scale-95 disabled:pointer-events-none disabled:opacity-0"
-			onclick={() => focus(focused + 1)}
-			aria-label="Next album"
-		>
-			<span class="-mt-1 transition-transform duration-200 group-hover:translate-x-0.5">›</span>
-		</button>
-
-		<!-- Focused release HUD: title, audio preview + streaming pills, and scrub indicator -->
-		<div
-			class="discography-controls absolute bottom-[4.5%] left-1/2 z-[60] flex w-full max-w-[540px] -translate-x-1/2 flex-col items-center text-center"
-		>
-			{#key `${focused}-${currentCover.title}`}
-				<div class="flex flex-col items-center" in:fade={{ duration: 220 }}>
-					<div class="flex items-baseline gap-3">
-						<p class="font-serif-display text-[clamp(24px,2.1vw,32px)] font-bold uppercase tracking-[0.04em] text-white">
-							{currentCover.title}
-						</p>
-						<span class="font-inter text-[11px] font-medium tabular-nums tracking-[0.14em] text-white/45">
-							{currentCover.duration}
-						</span>
-					</div>
-				</div>
-			{/key}
-
-			<!-- Interactive action strip -->
-			<div class="mt-3 flex items-center gap-2">
+		{#each records as item, index (index)}
+			{@const d = index - scrollPos}
+			{@const isLeft = d < 0}
+			{@const isRight = d > 0}
+			{@const isFocused = index === focusedIndex && Math.abs(d) < 0.25}
+			{@const hSpine = spineHeight(index)}
+			{@const sOp = spineOpacity(index)}
+			{@const fOp = frontOpacity(index)}
+			{#if sOp > 0.01 || fOp > 0.01}
 				<button
 					type="button"
-					onclick={() => togglePreview(currentCover)}
-					class="inline-flex h-[34px] items-center gap-2 rounded-full border px-4 font-darker-grotesque text-[14px] font-medium lowercase tracking-[0.06em] transition-all duration-250 active:scale-[0.97] {playingSlug === currentCover.slug
-						? 'border-white bg-white text-[#111111]'
-						: 'border-white/30 bg-white/[0.04] text-white/90 hover:border-white/75 hover:bg-white/[0.1]'}"
+					class="record-unit cursor-pointer border-0 bg-transparent p-0 focus-visible:outline-none"
+					style={recordTransform(index)}
+					onmouseenter={() => (hoveredIndex = index)}
+					onmouseleave={() => {
+						if (hoveredIndex === index) hoveredIndex = null;
+					}}
+					onclick={() => onRecordClick(index)}
+					aria-label={isFocused ? `Preview ${item.title}` : `Pull out ${item.title}`}
 				>
-					{#if playingSlug === currentCover.slug}
-						<svg class="h-3 w-3" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
-							<rect x="2" y="1.5" width="3" height="9" rx="0.6" />
-							<rect x="7" y="1.5" width="3" height="9" rx="0.6" />
-						</svg>
-						<span>pause sample</span>
-					{:else}
-						<svg class="h-3 w-3" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
-							<path d="M3 1.8v8.4L10.2 6 3 1.8Z" />
-						</svg>
-						<span>preview</span>
-					{/if}
-				</button>
-
-				<a
-					href="https://open.spotify.com/artist/79zDjjRFZL3KY2hc6FdbH3"
-					target="_blank"
-					rel="noopener noreferrer"
-					aria-label="Listen on Spotify"
-					class="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.03] px-3.5 font-darker-grotesque text-[14px] lowercase tracking-[0.04em] text-white/75 transition-all duration-250 hover:border-[#4ade80]/60 hover:bg-[#4ade80]/10 hover:text-white active:scale-[0.97]"
-				>
-					<img class="h-3.5 w-3.5" src="/images/spotify-logo.svg" alt="" />
-					<span>spotify</span>
-				</a>
-
-				<a
-					href="https://music.apple.com/us/artist/king-e/1643956015"
-					target="_blank"
-					rel="noopener noreferrer"
-					aria-label="Listen on Apple Music"
-					class="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.03] px-3.5 font-darker-grotesque text-[14px] lowercase tracking-[0.04em] text-white/75 transition-all duration-250 hover:border-[#fb7185]/60 hover:bg-[#fb7185]/10 hover:text-white active:scale-[0.97]"
-				>
-					<img class="h-3.5 w-3.5" src="/images/apple-music-logo.svg" alt="" />
-					<span>apple</span>
-				</a>
-			</div>
-
-			<!-- Audio progress hairline or honest sample status -->
-			<div class="mt-2.5 flex h-[16px] items-center justify-center">
-				{#if playingSlug === currentCover.slug}
-					<div class="h-[2px] w-[200px] overflow-hidden rounded-full bg-white/15">
-						<div
-							class="h-full bg-white transition-[width] duration-150"
-							style="width: {audioProgress * 100}%;"
-						></div>
+					<!-- Front square album cover face -->
+					<div
+						class="record-front absolute inset-0 overflow-hidden rounded-[10px] border {isFocused
+							? 'border-white/85 shadow-[0_40px_96px_-26px_rgba(0,0,0,0.95)]'
+							: 'border-[#c8c8c8]/75'}"
+						style="transform: translateZ({spineWidth / 2}px); opacity: {fOp}; pointer-events: {fOp > 0.1
+							? 'auto'
+							: 'none'};"
+					>
+						<img
+							class="h-full w-full object-cover"
+							src={item.image}
+							alt="{item.title} album artwork"
+							draggable="false"
+						/>
 					</div>
-				{:else if audioNotice}
-					<p
-						class="font-inter text-[10px] font-medium uppercase tracking-[0.22em] text-white/60"
-						in:fade={{ duration: 180 }}
-						out:fade={{ duration: 180 }}
-					>
-						{audioNotice}
-					</p>
-				{:else}
-					<p class="font-inter text-[10px] font-medium uppercase tracking-[0.26em] text-[#787878]">
-						drag · click artwork · ← → to browse
-					</p>
-				{/if}
-			</div>
 
-			<!-- Hairline pagination scrub ticks -->
-			<div class="mt-2.5 flex items-center gap-1.5" role="tablist" aria-label="Select release slot">
-				{#each covers as cover, index (index)}
-					<button
-						type="button"
-						role="tab"
-						aria-selected={index === focused}
-						aria-label="Go to slot {index + 1}: {cover.title}"
-						onclick={() => focus(index)}
-						class="group flex h-4 items-center px-0.5"
+					<!-- Left slim book-binder spine -->
+					<div
+						class="record-spine record-spine-left absolute left-0 top-1/2 flex flex-col items-center justify-between overflow-hidden rounded-[3px] border bg-[#141416] py-3 {hoveredIndex === index && isLeft
+							? 'border-white bg-[#1e1e23]'
+							: 'border-[#c8c8c8]/50'}"
+						style="width: {spineWidth}px; height: {hSpine}px; transform: translate(-50%, -50%) rotateY(-90deg); opacity: {isLeft
+							? sOp
+							: 0}; pointer-events: {isLeft && sOp > 0.1 ? 'auto' : 'none'};"
+						aria-hidden={!isLeft}
 					>
-						<span
-							class="block h-[2px] rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] {index === focused
-								? 'w-7 bg-white'
-								: 'w-2.5 bg-white/25 group-hover:bg-white/60'}"
-						></span>
-					</button>
-				{/each}
-				<span class="ml-2 font-inter text-[10px] font-medium tabular-nums tracking-[0.14em] text-white/45">
-					{String(focused + 1).padStart(2, '0')} / {String(covers.length).padStart(2, '0')}
-				</span>
-			</div>
-		</div>
+						<span class="surface-grain absolute inset-0 opacity-[0.22]" aria-hidden="true"></span>
+						<span class="relative z-10 font-inter text-[8px] font-medium tabular-nums tracking-[0.06em] text-white/40 sm:text-[8.5px]">
+							{String(index + 1).padStart(2, '0')}
+						</span>
+						<span class="spine-title relative z-10 font-serif-display text-[11px] font-semibold uppercase tracking-[0.2em] text-white/90 sm:text-[12px]">
+							{item.title}
+						</span>
+						<span class="relative z-10 h-2.5 w-px rounded-full bg-white/25"></span>
+					</div>
+
+					<!-- Right slim book-binder spine -->
+					<div
+						class="record-spine record-spine-right absolute right-0 top-1/2 flex flex-col items-center justify-between overflow-hidden rounded-[3px] border bg-[#141416] py-3 {hoveredIndex === index && isRight
+							? 'border-white bg-[#1e1e23]'
+							: 'border-[#c8c8c8]/50'}"
+						style="width: {spineWidth}px; height: {hSpine}px; transform: translate(50%, -50%) rotateY(90deg); opacity: {isRight
+							? sOp
+							: 0}; pointer-events: {isRight && sOp > 0.1 ? 'auto' : 'none'};"
+						aria-hidden={!isRight}
+					>
+						<span class="surface-grain absolute inset-0 opacity-[0.22]" aria-hidden="true"></span>
+						<span class="relative z-10 font-inter text-[8px] font-medium tabular-nums tracking-[0.06em] text-white/40 sm:text-[8.5px]">
+							{String(index + 1).padStart(2, '0')}
+						</span>
+						<span class="spine-title relative z-10 font-serif-display text-[11px] font-semibold uppercase tracking-[0.2em] text-white/90 sm:text-[12px]">
+							{item.title}
+						</span>
+						<span class="relative z-10 h-2.5 w-px rounded-full bg-white/25"></span>
+					</div>
+				</button>
+			{/if}
+		{/each}
 	</div>
 
-	<!-- Synchronized Tracklist panel -->
-	<aside
-		data-lenis-prevent
-		class="discography-tracklist reveal-fade absolute right-[2.8%] top-1/2 z-30 w-[clamp(276px,20.5vw,324px)] -translate-y-1/2 rounded-[8px] border border-[#c8c8c8] bg-[#0f0f10]/80 p-5 backdrop-blur-md"
-		style="--rd: 220ms;"
+	<!-- Sculpted editorial liner-note HUD + unified listening dock + draggable scrubber -->
+	<div
+		class="discography-bottom-bar reveal-fade absolute bottom-[max(18px,env(safe-area-inset-bottom))] left-1/2 z-[90] flex w-[calc(100%-36px)] max-w-[600px] -translate-x-1/2 flex-col items-center text-center md:bottom-[22px]"
+		style="--rd: 140ms;"
 	>
-		<div class="flex items-end justify-between border-b border-white/12 pb-3.5">
-			<div>
-				<h2 class="font-serif-display text-[22px] font-bold uppercase tracking-[0.03em] text-white">
-					Tracklist
+		<!-- Editorial Cormorant Garamond title plate -->
+		{#key `${focusedIndex}-${currentRecord.title}`}
+			<div
+				class="flex items-baseline justify-center gap-3 sm:gap-4"
+				in:fade={{ duration: 180 }}
+			>
+				<span
+					class="font-serif-display text-[15px] italic tabular-nums tracking-[0.04em] text-white/40 sm:text-[18px]"
+				>
+					№ {String(focusedIndex + 1).padStart(2, '0')}
+				</span>
+				<h2
+					class="font-serif-display text-[clamp(30px,5.5vw,48px)] font-semibold uppercase leading-[0.95] tracking-[0.03em] text-white"
+				>
+					{currentRecord.title}
 				</h2>
-				<p class="mt-0.5 font-darker-grotesque text-[13px] lowercase tracking-[0.12em] text-white/45">
-					select to focus cover
-				</p>
+				<span
+					class="font-serif-display text-[16px] italic tabular-nums tracking-[0.04em] text-white/50 sm:text-[19px]"
+				>
+					{currentRecord.duration}
+				</span>
 			</div>
-			<span class="font-inter text-[11px] font-medium tabular-nums tracking-[0.12em] text-white/45">
-				{catalog.length} tracks
-			</span>
-		</div>
+		{/key}
 
-		<ul class="mt-2 max-h-[46vh] overflow-y-auto overscroll-contain">
-			{#each catalog as track, index (track.slug)}
-				{@const isSelected = currentCover.slug === track.slug}
-				{@const isTrackPlaying = playingSlug === track.slug}
-				<li class="border-b border-white/[0.08] last:border-b-0">
-					<button
-						type="button"
-						onclick={() => focusTrackBySlug(track.slug)}
-						class="group flex w-full items-center gap-3 rounded-[6px] px-2 py-[11px] text-left transition-all duration-250 active:scale-[0.99] {isSelected
-							? 'bg-white/[0.08]'
-							: 'hover:bg-white/[0.04]'}"
+		<!-- Unified sculpted listening dock -->
+		<div
+			class="mt-3 inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-[#121215]/90 p-1.5 shadow-[0_24px_56px_-18px_rgba(0,0,0,0.95)] backdrop-blur-md"
+		>
+			<button
+				type="button"
+				onclick={() => togglePreview(focusedIndex, currentRecord)}
+				class="group inline-flex h-[44px] items-center gap-2.5 rounded-full px-5 font-darker-grotesque text-[18px] font-semibold lowercase tracking-[0.08em] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] sm:h-[48px] sm:px-6 sm:text-[20px] {playingKey === `${focusedIndex}-${currentRecord.slug}`
+					? 'bg-white text-[#0f0f10]'
+					: 'bg-white/[0.08] text-white hover:bg-white hover:text-[#0f0f10]'}"
+			>
+				{#if playingKey === `${focusedIndex}-${currentRecord.slug}`}
+					<svg class="h-3.5 w-3.5" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+						<rect x="2" y="1.5" width="3" height="9" rx="0.6" />
+						<rect x="7" y="1.5" width="3" height="9" rx="0.6" />
+					</svg>
+					<span class="block leading-none">pause</span>
+				{:else}
+					<svg
+						class="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-[1px]"
+						viewBox="0 0 12 12"
+						fill="currentColor"
+						aria-hidden="true"
 					>
-						<!-- Track index or active animated eq bars -->
-						<div class="flex w-4 shrink-0 items-center justify-center">
-							{#if isTrackPlaying}
-								<span class="eq-bars flex h-3 items-end gap-[2px]" aria-hidden="true">
-									<span class="eq-bar w-[2px] bg-white"></span>
-									<span class="eq-bar w-[2px] bg-white"></span>
-									<span class="eq-bar w-[2px] bg-white"></span>
-								</span>
-							{:else if isSelected}
-								<span class="h-1.5 w-1.5 rounded-full bg-white" aria-hidden="true"></span>
-							{:else}
-								<span class="font-inter text-[10px] tabular-nums text-white/35 transition-colors group-hover:text-white/70">
-									{String(index + 1).padStart(2, '0')}
-								</span>
-							{/if}
-						</div>
+						<path d="M3 1.8v8.4L10.2 6 3 1.8Z" />
+					</svg>
+					<span class="block leading-none">preview</span>
+				{/if}
+			</button>
 
-						<img
-							class="h-10 w-10 shrink-0 rounded-[4px] border object-cover transition-all duration-300 {isSelected
-								? 'border-white/70 scale-[1.03]'
-								: 'border-[#c8c8c8]/35 opacity-80 group-hover:opacity-100'}"
-							src={track.image}
-							alt={track.title}
-						/>
+			<span class="mx-1 h-5 w-px bg-white/15" aria-hidden="true"></span>
 
-						<div class="min-w-0 flex-1 transition-transform duration-250 group-hover:translate-x-0.5">
-							<p
-								class="truncate font-darker-grotesque text-[19px] font-medium lowercase leading-[1.08] transition-colors {isSelected
-									? 'text-white'
-									: 'text-white/75 group-hover:text-white'}"
-							>
-								{track.title}
-							</p>
-							<p class="mt-0.5 font-inter text-[9px] uppercase tracking-[0.2em] text-white/40">
-								{track.tag}
-							</p>
-						</div>
-
-						<span
-							class="ml-auto font-inter text-[11px] font-medium tabular-nums transition-colors {isSelected
-								? 'text-white/85'
-								: 'text-[#808080]'}"
-						>
-							{track.duration}
-						</span>
-					</button>
-				</li>
-			{/each}
-		</ul>
-
-		<!-- Subtle footer link inside tracklist -->
-		<div class="mt-3.5 flex items-center justify-between border-t border-white/12 pt-3">
-			<span class="font-darker-grotesque text-[13px] lowercase tracking-[0.14em] text-white/45">
-				full catalog
-			</span>
 			<a
 				href="https://open.spotify.com/artist/79zDjjRFZL3KY2hc6FdbH3"
 				target="_blank"
 				rel="noopener noreferrer"
-				class="group inline-flex items-center gap-1 font-darker-grotesque text-[14px] font-medium lowercase tracking-[0.08em] text-white/80 transition-colors hover:text-white"
+				aria-label="Listen on Spotify"
+				title="Spotify"
+				class="inline-flex h-[44px] w-[44px] items-center justify-center rounded-full border border-transparent bg-white/[0.04] transition-all duration-250 hover:scale-[1.06] hover:border-[#4ade80]/55 hover:bg-[#4ade80]/15 active:scale-[0.95] sm:h-[48px] sm:w-[48px]"
 			>
-				<span>open spotify</span>
-				<span class="transition-transform duration-200 group-hover:translate-x-0.5">↗</span>
+				<img class="h-[23px] w-[23px] sm:h-[25px] sm:w-[25px]" src="/images/spotify-logo.svg" alt="" />
+			</a>
+
+			<a
+				href="https://music.apple.com/us/artist/king-e/1643956015"
+				target="_blank"
+				rel="noopener noreferrer"
+				aria-label="Listen on Apple Music"
+				title="Apple Music"
+				class="inline-flex h-[44px] w-[44px] items-center justify-center rounded-full border border-transparent bg-white/[0.04] transition-all duration-250 hover:scale-[1.06] hover:border-[#fb7185]/55 hover:bg-[#fb7185]/15 active:scale-[0.95] sm:h-[48px] sm:w-[48px]"
+			>
+				<img class="h-[23px] w-[23px] sm:h-[25px] sm:w-[25px]" src="/images/apple-music-logo.svg" alt="" />
 			</a>
 		</div>
-	</aside>
+
+		<!-- Audio sample feedback -->
+		{#if playingKey === `${focusedIndex}-${currentRecord.slug}`}
+			<div class="mt-2 h-[2px] w-[200px] overflow-hidden rounded-full bg-white/15 sm:w-[240px]">
+				<div
+					class="h-full bg-white transition-[width] duration-150"
+					style="width: {audioProgress * 100}%;"
+				></div>
+			</div>
+		{:else if audioNotice}
+			<p
+				class="mt-1.5 font-serif-display text-[15px] italic tracking-[0.06em] text-white/60"
+				in:fade={{ duration: 160 }}
+				out:fade={{ duration: 160 }}
+			>
+				{audioNotice}
+			</p>
+		{/if}
+
+		<!-- Draggable horizontal scrollbar (30 tracks, touch-friendly) -->
+		<div class="mt-3 flex w-full max-w-[460px] items-center gap-3.5 px-2 sm:gap-4">
+			<span class="font-inter text-[11px] font-medium tabular-nums tracking-[0.12em] text-white/50">
+				{String(focusedIndex + 1).padStart(2, '0')}
+			</span>
+
+			<div
+				bind:this={trackEl}
+				role="slider"
+				tabindex="0"
+				aria-label="Scrub discography"
+				aria-valuemin={1}
+				aria-valuemax={records.length}
+				aria-valuenow={focusedIndex + 1}
+				onpointerdown={onTrackPointerDown}
+				onkeydown={onKeydown}
+				class="group relative flex h-[32px] flex-1 cursor-grab touch-none items-center active:cursor-grabbing sm:h-[26px]"
+			>
+				<div class="relative h-[2px] w-full rounded-full bg-white/20">
+					<div
+						class="absolute inset-y-0 left-0 rounded-full bg-white/80"
+						style="width: {progressRatio * 100}%;"
+					></div>
+
+					{#each records as rec, idx (idx)}
+						{#if idx % 5 === 0 || idx === MAX_INDEX}
+							<span
+								data-track={rec.slug}
+								class="pointer-events-none absolute top-1/2 h-[6px] w-px -translate-x-1/2 -translate-y-1/2 bg-white/30"
+								style="left: {(idx / MAX_INDEX) * 100}%;"
+							></span>
+						{/if}
+					{/each}
+				</div>
+
+				<div
+					class="pointer-events-none absolute top-1/2 h-[10px] w-[46px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_20px_rgba(255,255,255,0.35)] transition-[height,width] duration-200 group-hover:h-[12px] sm:w-[54px] {isThumbDragging
+						? 'h-[12px] w-[58px]'
+						: ''}"
+					style="left: {progressRatio * 100}%;"
+				></div>
+			</div>
+
+			<span class="font-inter text-[11px] font-medium tabular-nums tracking-[0.12em] text-white/50">
+				{String(records.length).padStart(2, '0')}
+			</span>
+		</div>
+	</div>
 </section>
 
 <style>
-	.discography-cover {
-		--cover-size: min(31vw, 50vh, 490px);
+	.record-unit {
 		position: absolute;
 		left: 50%;
-		top: 48%;
-		width: var(--cover-size);
-		height: var(--cover-size);
-		margin-left: calc(var(--cover-size) * -0.5);
-		margin-top: calc(var(--cover-size) * -0.5);
+		top: 41%;
+		width: var(--cover-s);
+		height: var(--cover-s);
+		margin-left: calc(var(--cover-s) * -0.5);
+		margin-top: calc(var(--cover-s) * -0.5);
 		transform-style: preserve-3d;
+		will-change: transform;
+	}
+
+	@media (min-width: 768px) {
+		.record-unit {
+			top: 48.2%;
+		}
+	}
+
+	.record-front {
+		backface-visibility: hidden;
+		-webkit-box-reflect: below 8px linear-gradient(transparent 78%, rgba(0, 0, 0, 0.2));
+	}
+
+	.record-spine {
+		backface-visibility: hidden;
+		box-shadow:
+			inset 1px 0 0 rgba(255, 255, 255, 0.14),
+			inset -1px 0 0 rgba(0, 0, 0, 0.65),
+			0 22px 44px -18px rgba(0, 0, 0, 0.9);
 		transition:
-			transform 0.75s cubic-bezier(0.22, 1, 0.36, 1),
-			opacity 0.55s ease,
-			filter 0.55s ease;
+			border-color 0.22s ease,
+			background-color 0.22s ease;
 	}
 
-	.discography-cover.is-dragging {
-		transition:
-			transform 0.08s linear,
-			opacity 0.3s ease,
-			filter 0.3s ease;
-	}
-
-	/* Glossy gallery floor reflection under every cover (Chromium/Safari). */
-	.discography-art {
-		-webkit-box-reflect: below 10px linear-gradient(transparent 70%, rgba(0, 0, 0, 0.24));
-	}
-
-	/* Realistic dark matte grooved LP vinyl */
-	.vinyl-grooves {
-		background:
-			radial-gradient(circle at center, #141416 0%, #141416 24%, transparent 25%),
-			repeating-radial-gradient(
-				circle at center,
-				rgba(255, 255, 255, 0.06) 0px,
-				rgba(255, 255, 255, 0.06) 1px,
-				rgba(12, 12, 14, 0.96) 2px,
-				rgba(12, 12, 14, 0.96) 4.5px
-			),
-			conic-gradient(
-				from 25deg,
-				rgba(255, 255, 255, 0.1) 0deg,
-				transparent 45deg,
-				transparent 160deg,
-				rgba(255, 255, 255, 0.09) 205deg,
-				transparent 250deg,
-				rgba(255, 255, 255, 0.08) 360deg
-			),
-			#0b0b0d;
-		box-shadow: 0 22px 48px -18px rgba(0, 0, 0, 0.9);
-	}
-
-	.eq-bar:nth-child(1) {
-		animation: eqPulse 0.7s ease-in-out infinite alternate;
-	}
-	.eq-bar:nth-child(2) {
-		animation: eqPulse 0.55s ease-in-out 0.15s infinite alternate;
-	}
-	.eq-bar:nth-child(3) {
-		animation: eqPulse 0.65s ease-in-out 0.3s infinite alternate;
-	}
-
-	@keyframes eqPulse {
-		from {
-			height: 3px;
-		}
-		to {
-			height: 12px;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.discography-cover {
-			transition-duration: 0.15s;
-		}
-		.eq-bar {
-			animation: none;
-			height: 8px;
-		}
+	.spine-title {
+		writing-mode: vertical-rl;
+		transform: rotate(180deg);
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		overflow: hidden;
+		max-height: 76%;
 	}
 </style>

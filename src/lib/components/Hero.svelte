@@ -19,7 +19,7 @@
 	let portraitHovered = $state(false);
 	let ctaHovered = $state(false);
 
-	// Pointer-driven damped parallax for portrait & multicolor aura.
+	// Pointer-driven damped parallax for portrait & multicolor aura (fine pointers).
 	let targetX = 0;
 	let targetY = 0;
 	let currentX = $state(0);
@@ -30,10 +30,12 @@
 	let ctaOffsetY = $state(0);
 
 	let reducedMotion = false;
+	let isFinePointer = false;
 
 	onMount(() => {
 		reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-		if (reducedMotion || !sectionEl) return;
+		isFinePointer = window.matchMedia('(pointer: fine)').matches;
+		if (reducedMotion || !isFinePointer || !sectionEl) return;
 
 		let inView = true;
 		const io = new IntersectionObserver(
@@ -68,7 +70,7 @@
 	});
 
 	function onSectionMove(e: PointerEvent) {
-		if (reducedMotion || !sectionEl) return;
+		if (reducedMotion || !isFinePointer || !sectionEl) return;
 		const rect = sectionEl.getBoundingClientRect();
 		targetX = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
 		targetY = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
@@ -80,7 +82,7 @@
 	}
 
 	function onCtaMove(e: PointerEvent) {
-		if (reducedMotion) return;
+		if (reducedMotion || !isFinePointer) return;
 		const el = e.currentTarget as HTMLElement;
 		const rect = el.getBoundingClientRect();
 		const dx = (e.clientX - (rect.left + rect.width / 2)) / (rect.width / 2);
@@ -96,31 +98,32 @@
 	}
 </script>
 
-<!-- Hero ("home"): stadium capsule with a scrolling KING E marquee clipped inside it,
-     the portrait over a spinning multicolor glow with subtle pointer parallax, and
-     a tactile magnetic CTA pill. -->
+<!-- Hero ("home"): responsive stadium capsule with scrolling KING E marquee,
+     scoped capsule film grain, spinning multicolor aura, circular portrait,
+     and tactile magnetic CTA pill. -->
 <section
 	bind:this={sectionEl}
 	aria-label="Hero"
-	class="section-hero relative h-screen w-full overflow-hidden"
+	class="section-hero relative h-[100svh] min-h-[600px] w-full overflow-hidden"
 >
-	<!-- 1px stadium capsule: clips the marquee to the pill shape -->
+	<!-- 1px stadium capsule: adapts radius gracefully on mobile portrait & desktop -->
 	<div
-		class="hero-stadium reveal-fade absolute left-[2.7%] top-[18.26%] flex h-[63.5%] w-[94.6%] items-center overflow-hidden rounded-full border border-white transition-colors duration-500"
+		class="hero-stadium reveal-fade absolute inset-x-[18px] top-[19%] flex h-[59%] items-center overflow-hidden rounded-[56px] border border-white transition-colors duration-500 sm:rounded-[110px] md:inset-x-auto md:left-[2.7%] md:top-[18.26%] md:h-[63.5%] md:w-[94.6%] md:rounded-full"
 	>
+		<div class="surface-grain absolute inset-0 z-[1] opacity-[0.28]" aria-hidden="true"></div>
 		<Marquee
-			class="hero-marquee font-bricolage text-[26vw] font-extrabold uppercase leading-none text-white/[0.17]"
+			class="hero-marquee relative z-0 font-bricolage text-[36vw] font-extrabold uppercase leading-none text-white/[0.17] sm:text-[30vw] md:text-[26vw]"
 		/>
 	</div>
 
-	<!-- Multicolor glow wheel behind the portrait (counter-parallax & hover bloom) -->
+	<!-- Multicolor glow wheel behind the portrait -->
 	<div
-		class="hero-glow-multicolor pointer-events-none absolute left-1/2 top-1/2 z-[5] h-[700px] w-[700px] -translate-x-1/2 -translate-y-1/2 transition-opacity duration-700"
+		class="hero-glow-multicolor pointer-events-none absolute left-1/2 top-[48.5%] z-[5] h-[min(92vw,700px)] w-[min(92vw,700px)] -translate-x-1/2 -translate-y-1/2 transition-opacity duration-700 md:top-1/2"
 		style="opacity: {portraitHovered ? 0.34 : 0.21}; margin-left: {-currentX * 22}px; margin-top: {-currentY * 18}px;"
 		aria-hidden="true"
 	>
 		<div
-			class="hero-glow-wheel reveal-fade grid h-full w-full animate-slow-spin grid-cols-3 blur-[70px]"
+			class="hero-glow-wheel reveal-fade grid h-full w-full animate-slow-spin grid-cols-3 blur-[60px] md:blur-[70px]"
 			style="--rd: 150ms"
 		>
 			{#each glowColors as color (color)}
@@ -129,12 +132,14 @@
 		</div>
 	</div>
 
-	<!-- Circular artist portrait with subtle hover halo & gentle pointer follow -->
+	<!-- Circular artist portrait -->
 	<div
 		role="presentation"
-		onmouseenter={() => (portraitHovered = true)}
+		onmouseenter={() => {
+			if (isFinePointer) portraitHovered = true;
+		}}
 		onmouseleave={() => (portraitHovered = false)}
-		class="hero-portrait-wrap reveal-fade absolute left-1/2 top-1/2 z-10 h-[clamp(260px,26.03vw,500px)] w-[clamp(260px,26.03vw,500px)] -translate-x-1/2 -translate-y-1/2 rounded-full"
+		class="hero-portrait-wrap reveal-fade absolute left-1/2 top-[48.5%] z-10 h-[min(60vw,260px)] w-[min(60vw,260px)] -translate-x-1/2 -translate-y-1/2 rounded-full sm:h-[300px] sm:w-[300px] md:top-1/2 md:h-[clamp(260px,26.03vw,500px)] md:w-[clamp(260px,26.03vw,500px)]"
 		style="--rd: 260ms; margin-left: {currentX * 10}px; margin-top: {currentY * 8}px;"
 	>
 		<div
@@ -155,15 +160,17 @@
 
 	<!-- Tactile magnetic CTA pill -->
 	<div
-		class="reveal-fade absolute left-1/2 top-[86.6%] z-10 -translate-x-1/2"
+		class="reveal-fade absolute bottom-[max(30px,env(safe-area-inset-bottom))] left-1/2 z-10 -translate-x-1/2 md:bottom-auto md:top-[86.6%]"
 		style="--rd: 380ms"
 	>
 		<a
 			href="#discography"
-			onmouseenter={() => (ctaHovered = true)}
+			onmouseenter={() => {
+				if (isFinePointer) ctaHovered = true;
+			}}
 			onpointermove={onCtaMove}
 			onpointerleave={onCtaLeave}
-			class="hero-cta-button group flex h-[66px] w-[300px] items-center justify-center gap-3 rounded-full bg-[#e8e8e8] font-darker-grotesque text-[23px] font-medium lowercase tracking-[0.02em] text-[#141414] shadow-[0_0_0_4px_#ececec,0_20px_48px_-16px_rgba(0,0,0,0.75)] transition-[transform,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-white hover:shadow-[0_0_0_5px_#ffffff,0_24px_56px_-14px_rgba(255,255,255,0.2)] active:scale-[0.97]"
+			class="hero-cta-button group flex h-[56px] w-[min(270px,76vw)] items-center justify-center gap-3 rounded-full bg-[#e8e8e8] font-darker-grotesque text-[20px] font-medium lowercase tracking-[0.02em] text-[#141414] shadow-[0_0_0_4px_#ececec,0_20px_48px_-16px_rgba(0,0,0,0.75)] transition-[transform,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-white hover:shadow-[0_0_0_5px_#ffffff,0_24px_56px_-14px_rgba(255,255,255,0.2)] active:scale-[0.97] md:h-[66px] md:w-[300px] md:text-[23px]"
 			style="transform: translate3d({ctaOffsetX}px, {ctaOffsetY}px, 0) scale({ctaHovered ? 1.03 : 1});"
 		>
 			<span>discover my work</span>
