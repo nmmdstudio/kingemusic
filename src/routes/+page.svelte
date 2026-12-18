@@ -8,7 +8,8 @@
 	import AboutMe from '$lib/components/AboutMe.svelte';
 	import Footer from '$lib/components/Footer.svelte';
 
-	// Nav pages, in scroll order.
+	// Nav pages, in scroll order. Every section is strictly 100svh across
+	// mobile, tablet, and desktop so hijacked scroll snaps cleanly everywhere.
 	const sectionIds = ['home', 'discography', 'media-mosaic', 'aboutme', 'footer'] as const;
 	type SectionId = (typeof sectionIds)[number];
 
@@ -23,14 +24,10 @@
 
 	onMount(() => {
 		const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-		const desktopHijackMq = window.matchMedia('(min-width: 1024px) and (pointer: fine)');
 		const elements = sectionIds
 			.map((id) => document.getElementById(id))
 			.filter((el): el is HTMLElement => Boolean(el));
 
-		// Desktop (>=1024px fine pointer): deterministic hijacked room-by-room glide.
-		// Mobile & tablet (<1024px or touch): natural smooth native scroll so taller
-		// responsive sections never clip or trap the user.
 		lenis = new Lenis({
 			smoothWheel: false,
 			syncTouch: false
@@ -48,40 +45,18 @@
 		function markInView(idx: number) {
 			elements.forEach((el, i) => {
 				if (i === idx) el.classList.add('in-view');
-				else if (desktopHijackMq.matches) el.classList.remove('in-view');
+				else el.classList.remove('in-view');
 			});
 		}
 
-		// On mobile/tablet (where sections can be taller than 100svh), mark every
-		// section entering the viewport as .in-view so content reveals smoothly.
-		const mobileObserver = new IntersectionObserver(
-			(entries) => {
-				if (desktopHijackMq.matches) return;
-				for (const entry of entries) {
-					if (entry.isIntersecting) {
-						entry.target.classList.add('in-view');
-					}
-				}
-			},
-			{ threshold: 0.12 }
-		);
-		for (const el of elements) mobileObserver.observe(el);
-
-		// Determine which section covers the active viewport focal line (38% from top),
-		// falling back to nearest center. Works cleanly for both fixed 100vh desktop
-		// rooms and variable-height mobile sections.
 		function detectVisibleIndex(): number {
-			const focalY = window.innerHeight * 0.38;
-			for (let i = 0; i < elements.length; i++) {
-				const rect = elements[i].getBoundingClientRect();
-				if (rect.top <= focalY && rect.bottom >= focalY) return i;
-			}
+			const viewportMid = window.innerHeight * 0.5;
 			let bestIdx = 0;
 			let bestDist = Infinity;
 			for (let i = 0; i < elements.length; i++) {
 				const rect = elements[i].getBoundingClientRect();
 				const center = rect.top + rect.height * 0.5;
-				const dist = Math.abs(center - focalY);
+				const dist = Math.abs(center - viewportMid);
 				if (dist < bestDist) {
 					bestDist = dist;
 					bestIdx = i;
@@ -114,8 +89,7 @@
 				if (unlockTimer) clearTimeout(unlockTimer);
 				window.scrollTo({ top: targetEl.offsetTop, behavior: 'instant' });
 				lenis.scrollTo(targetEl, { immediate: true, force: true });
-				const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-				scrollProgress = Math.max(0, Math.min(1, targetEl.offsetTop / maxScroll));
+				scrollProgress = clamped / Math.max(1, elements.length - 1);
 				requestAnimationFrame(() => {
 					requestAnimationFrame(() => {
 						if (seq === transitionSeq) isTransitioning = false;
@@ -128,10 +102,13 @@
 			wheelAccum = 0;
 			if (unlockTimer) clearTimeout(unlockTimer);
 
+			const isTouchViewport = window.innerWidth < 768;
+			const duration = isTouchViewport ? 0.88 : 1.1;
+
 			lenis.scrollTo(targetEl, {
-				duration: desktopHijackMq.matches ? 1.1 : 0.85,
+				duration,
 				easing: glideEasing,
-				lock: desktopHijackMq.matches,
+				lock: true,
 				force: true,
 				onComplete: () => {
 					if (seq !== transitionSeq) return;
@@ -148,7 +125,7 @@
 					wheelAccum = 0;
 					syncFromViewport();
 				},
-				desktopHijackMq.matches ? 1180 : 920
+				Math.round(duration * 1000) + 90
 			);
 		}
 
@@ -161,10 +138,20 @@
 			}
 		});
 
+		// Snap-settle on native scrollbar drag release too.
+		let scrollSettleTimer: ReturnType<typeof setTimeout> | null = null;
 		const onNativeScroll = () => {
-			if (!isTransitioning) {
-				syncFromViewport();
-			}
+			if (isTransitioning) return;
+			syncFromViewport();
+			if (scrollSettleTimer) clearTimeout(scrollSettleTimer);
+			scrollSettleTimer = setTimeout(() => {
+				if (isTransitioning) return;
+				const idx = detectVisibleIndex();
+				const target = elements[idx];
+				if (target && Math.abs(target.getBoundingClientRect().top) > 4) {
+					goToIndex(idx);
+				}
+			}, 180);
 		};
 		window.addEventListener('scroll', onNativeScroll, { passive: true });
 
@@ -173,9 +160,8 @@
 			raf = requestAnimationFrame(tick);
 		});
 
-		// Hijack vertical wheel events on desktop only for silky one-room choreography.
+		// Hijack vertical wheel events across all viewports for silky one-room glides.
 		const onWheel = (e: WheelEvent) => {
-			if (!desktopHijackMq.matches) return;
 			if ((e.target as HTMLElement)?.closest('[data-lenis-prevent]')) return;
 			if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
 
@@ -205,9 +191,72 @@
 		};
 		window.addEventListener('wheel', onWheel, { passive: false });
 
-		// Keyboard vertical navigation on desktop.
+		// Hijack vertical touch swipes on mobile & tablet while preserving horizontal
+		// swipes inside Discography coverflow / Media horizontal canvas / 3D bust.
+		let touchStartX = 0;
+		let touchStartY = 0;
+		let touchAxis: 'x' | 'y' | null = null;
+		let touchBlocked = false;
+		let touchSwiped = false;
+
+		const onTouchStart = (e: TouchEvent) => {
+			const target = e.target as HTMLElement | null;
+			touchBlocked = Boolean(target?.closest('[data-lenis-prevent], [role="slider"]'));
+			touchAxis = null;
+			touchSwiped = false;
+			touchStartX = e.touches[0]?.clientX ?? 0;
+			touchStartY = e.touches[0]?.clientY ?? 0;
+		};
+
+		const onTouchMove = (e: TouchEvent) => {
+			if (touchBlocked) return;
+			const cx = e.touches[0]?.clientX ?? touchStartX;
+			const cy = e.touches[0]?.clientY ?? touchStartY;
+			const dx = cx - touchStartX;
+			const dy = cy - touchStartY;
+
+			if (!touchAxis && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
+				const inHorizontalZone = Boolean(
+					(e.target as HTMLElement | null)?.closest('[data-horizontal-scroll]')
+				);
+				// Require clear vertical intent inside horizontal scrollers.
+				const verticalRatio = inHorizontalZone ? 1.35 : 1.05;
+				touchAxis = Math.abs(dy) > Math.abs(dx) * verticalRatio ? 'y' : 'x';
+			}
+
+			if (touchAxis === 'y') {
+				e.preventDefault();
+				if (!isTransitioning && !touchSwiped && Math.abs(dy) >= 44) {
+					touchSwiped = true;
+					const next = detectVisibleIndex() + (dy < 0 ? 1 : -1);
+					if (next >= 0 && next < elements.length) {
+						goToIndex(next);
+					}
+				}
+			}
+		};
+
+		const onTouchEnd = (e: TouchEvent) => {
+			if (touchBlocked || touchSwiped || isTransitioning) return;
+			if (touchAxis === 'x') return;
+			const cy = e.changedTouches[0]?.clientY ?? touchStartY;
+			const cx = e.changedTouches[0]?.clientX ?? touchStartX;
+			const dy = cy - touchStartY;
+			const dx = cx - touchStartX;
+			if (Math.abs(dy) >= 36 && Math.abs(dy) > Math.abs(dx) * 1.15) {
+				const next = detectVisibleIndex() + (dy < 0 ? 1 : -1);
+				if (next >= 0 && next < elements.length) {
+					goToIndex(next);
+				}
+			}
+		};
+
+		window.addEventListener('touchstart', onTouchStart, { passive: true });
+		window.addEventListener('touchmove', onTouchMove, { passive: false });
+		window.addEventListener('touchend', onTouchEnd, { passive: true });
+
+		// Keyboard vertical navigation.
 		const onKeydown = (e: KeyboardEvent) => {
-			if (!desktopHijackMq.matches) return;
 			if (document.querySelector('[data-modal-open="true"]')) return;
 			const tag = (e.target as HTMLElement)?.tagName;
 			if (tag === 'INPUT' || tag === 'TEXTAREA') return;
@@ -228,16 +277,14 @@
 		window.addEventListener('keydown', onKeydown);
 
 		const onResize = () => {
-			if (!desktopHijackMq.matches) {
-				syncFromViewport();
-				return;
-			}
 			const el = elements[activeIndex];
-			if (el && lenis) lenis.scrollTo(el, { immediate: true, force: true });
+			if (el && lenis) {
+				window.scrollTo({ top: el.offsetTop, behavior: 'instant' });
+				lenis.scrollTo(el, { immediate: true, force: true });
+			}
 		};
 		window.addEventListener('resize', onResize);
 
-		// Every in-page anchor (nav links, hero CTA, footer back-to-top) glides via goToIndex.
 		const onClick = (e: MouseEvent) => {
 			const anchor = (e.target as HTMLElement).closest('a[href^="#"]');
 			if (!anchor) return;
@@ -249,7 +296,6 @@
 		};
 		document.addEventListener('click', onClick);
 
-		// Deep-link / hash / scroll-restoration initialization.
 		const requested = new URLSearchParams(location.search).get('section') as SectionId | null;
 		const hashTarget = location.hash ? (location.hash.slice(1) as SectionId) : null;
 		const reqIdx = requested
@@ -268,11 +314,14 @@
 
 		return () => {
 			cancelAnimationFrame(raf);
-			mobileObserver.disconnect();
 			if (unlockTimer) clearTimeout(unlockTimer);
 			if (wheelResetTimer) clearTimeout(wheelResetTimer);
+			if (scrollSettleTimer) clearTimeout(scrollSettleTimer);
 			window.removeEventListener('scroll', onNativeScroll);
 			window.removeEventListener('wheel', onWheel);
+			window.removeEventListener('touchstart', onTouchStart);
+			window.removeEventListener('touchmove', onTouchMove);
+			window.removeEventListener('touchend', onTouchEnd);
 			window.removeEventListener('keydown', onKeydown);
 			window.removeEventListener('resize', onResize);
 			document.removeEventListener('click', onClick);

@@ -137,8 +137,17 @@
 			const h = canvasEl.clientHeight || 1;
 			renderer.setSize(w, h, false);
 			camera.aspect = w / h;
-			// Slightly pull camera back on wide-short mobile canvas so head + pedestal frame cleanly.
-			camera.position.z = w / h > 1.05 && w < 700 ? 7.7 : 7.25;
+			// Bring camera closer on mobile/tablet so the 3D bust renders ~1.5x larger & heroic.
+			if (window.innerWidth < 640) {
+				camera.position.set(0, 2.08, 5.1);
+				camera.lookAt(0, 1.9, 0);
+			} else if (window.innerWidth < 1024) {
+				camera.position.set(0, 2.15, 5.9);
+				camera.lookAt(0, 1.9, 0);
+			} else {
+				camera.position.set(0, 2.22, 7.25);
+				camera.lookAt(0, 1.92, 0);
+			}
 			camera.updateProjectionMatrix();
 		};
 		resize();
@@ -197,95 +206,93 @@
 	});
 </script>
 
-<!-- About me: architectural split-chamber on desktop; stacked vertical dual-chamber
-     (3D marble bust over editorial bio) on mobile & tablet. -->
+<!-- About me: strictly centered within the post-navbar viewport (pt-[var(--nav-h)]).
+     Side-by-side split chamber on desktop; stacked bust-over-bio on mobile & tablet. -->
 <section
 	bind:this={sectionEl}
-	class="section-aboutme relative flex min-h-[100svh] w-full flex-col overflow-hidden border-t border-[#b8b8b8] pb-10 pt-[108px] lg:block lg:h-[100svh] lg:p-0"
+	class="section-aboutme relative flex h-[100svh] w-full flex-col overflow-hidden border-t border-[#b8b8b8] pb-[max(14px,env(safe-area-inset-bottom))] pt-[var(--nav-h)] lg:pb-[22px]"
 >
-	<!-- Subtle gallery wall grain on desktop bio chamber backdrop -->
+	<!-- Post-navbar dual-chamber architectural frame -->
 	<div
-		class="surface-grain absolute bottom-[22px] left-[22px] top-[152px] z-0 hidden w-[calc(47%-22px)] opacity-[0.18] lg:block"
-		aria-hidden="true"
-	></div>
-
-	<!-- Desktop architectural chamber divider lines -->
-	<div
-		class="pointer-events-none absolute left-[22px] right-[22px] top-[152px] z-20 hidden h-px bg-[#c8c8c8]/24 lg:block"
-		aria-hidden="true"
-	></div>
-	<div
-		class="pointer-events-none absolute bottom-[22px] left-[47%] top-[152px] z-20 hidden w-px bg-[#c8c8c8]/28 lg:block"
-		aria-hidden="true"
-	></div>
-
-	<!-- 3D bust chamber (top on mobile/tablet, right split chamber on desktop) -->
-	<div
-		class="aboutme-canvas-wrap relative z-10 mx-[13px] h-[310px] border-b border-[#c8c8c8]/24 sm:h-[400px] lg:absolute lg:right-[14px] lg:top-0 lg:mx-0 lg:h-full lg:w-[52%] lg:border-b-0 lg:pt-[56px]"
+		class="relative mx-[13px] flex min-h-0 flex-1 flex-col border-t border-[#c8c8c8]/24 lg:mx-[22px] lg:grid lg:grid-cols-[47%_53%]"
 	>
-		<canvas
-			class="aboutme-canvas relative z-10 block h-full w-full touch-pan-y {isDragging
-				? 'cursor-grabbing'
-				: 'cursor-grab'}"
-			bind:this={canvasEl}
-		></canvas>
-	</div>
-
-	<!-- Bio chamber (bottom on mobile/tablet, left split chamber on desktop) -->
-	<div
-		class="aboutme-bio relative z-10 px-6 pt-7 sm:px-12 sm:pt-9 lg:absolute lg:left-[5.5%] lg:top-[55%] lg:w-[37.5%] lg:-translate-y-1/2 lg:p-0"
-	>
-		<span class="reveal block font-darker-grotesque text-[14px] font-medium uppercase tracking-[0.35em] text-[#8d8d8d] sm:text-[15px]">
-			about me
-		</span>
-
+		<!-- 3D bust chamber (top on mobile/tablet, right on desktop) -->
 		<div
-			class="aboutme-bio-text mt-4 flex flex-col gap-4 sm:mt-6 sm:gap-[18px]"
-			onmouseleave={() => (hoveredPara = null)}
-			role="group"
-			aria-label="King E biography"
+			data-horizontal-scroll
+			class="aboutme-canvas-wrap relative order-1 z-10 h-[44%] shrink-0 border-b border-[#c8c8c8]/24 sm:h-[46%] lg:order-2 lg:h-full lg:border-b-0"
 		>
-			{#each bio as paragraph, i (i)}
-				<p
-					onmouseenter={() => (hoveredPara = i)}
-					class="reveal cursor-default text-pretty transition-[color,transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] {i === 0
-						? 'font-serif-display text-[clamp(26px,4.5vw,38px)] font-semibold leading-[1.18] tracking-[-0.01em] text-white'
-						: 'font-inter text-[clamp(14.5px,1.05vw,16.5px)] leading-[1.72]'} {hoveredPara === null
-						? i === 0
-							? 'text-white'
-							: 'text-white/75'
-						: hoveredPara === i
-							? 'lg:translate-x-1 text-white'
-							: i === 0
-								? 'text-white/60'
-								: 'text-white/42'}"
-					style="--rd: {100 + i * 80}ms"
-				>
-					{paragraph}
-				</p>
-			{/each}
+			<canvas
+				class="aboutme-canvas relative z-10 block h-full w-full touch-pan-y {isDragging
+					? 'cursor-grabbing'
+					: 'cursor-grab'}"
+				bind:this={canvasEl}
+			></canvas>
 		</div>
 
-		<!-- Framed architectural origin & label cells -->
+		<!-- Bio chamber (bottom on mobile/tablet, left on desktop) -->
 		<div
-			class="reveal mt-7 grid max-w-[380px] grid-cols-2 overflow-hidden rounded-[7px] border border-[#c8c8c8]/35 bg-white/[0.015] sm:mt-8"
-			style="--rd: 420ms"
+			class="aboutme-bio relative order-2 z-10 flex min-h-0 flex-1 flex-col justify-center px-5 py-3 sm:px-10 sm:py-5 lg:order-1 lg:h-full lg:border-r lg:border-[#c8c8c8]/28 lg:px-[10%] lg:py-0"
 		>
-			<div class="border-r border-[#c8c8c8]/30 px-4 py-3">
-				<p class="font-inter text-[9.5px] font-semibold uppercase tracking-[0.24em] text-white/45">
-					origin
-				</p>
-				<p class="mt-1 font-darker-grotesque text-[17px] font-medium lowercase tracking-[0.04em] text-white/95 sm:text-[18px]">
-					bengaluru, india
-				</p>
-			</div>
-			<div class="px-4 py-3">
-				<p class="font-inter text-[9.5px] font-semibold uppercase tracking-[0.24em] text-white/45">
-					label
-				</p>
-				<p class="mt-1 font-darker-grotesque text-[17px] font-medium lowercase tracking-[0.04em] text-white/95 sm:text-[18px]">
-					e clan records
-				</p>
+			<!-- Subtle gallery wall grain on desktop bio chamber backdrop -->
+			<div
+				class="surface-grain absolute inset-0 z-0 hidden opacity-[0.18] lg:block"
+				aria-hidden="true"
+			></div>
+
+			<div class="relative z-10">
+				<span class="reveal block font-darker-grotesque text-[12px] font-medium uppercase tracking-[0.34em] text-[#8d8d8d] sm:text-[14px] lg:text-[15px]">
+					about me
+				</span>
+
+				<div
+					class="aboutme-bio-text mt-2 flex flex-col gap-2 sm:mt-3 sm:gap-3 lg:mt-6 lg:gap-[18px]"
+					onmouseleave={() => (hoveredPara = null)}
+					role="group"
+					aria-label="King E biography"
+				>
+					{#each bio as paragraph, i (i)}
+						<p
+							onmouseenter={() => (hoveredPara = i)}
+							class="reveal cursor-default text-pretty transition-[color,transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] {i === 0
+								? 'font-serif-display text-[20px] font-semibold leading-[1.15] tracking-[-0.01em] text-white sm:text-[26px] lg:text-[clamp(28px,2.3vw,36px)] lg:leading-[1.18]'
+								: 'font-inter text-[11.5px] leading-[1.5] sm:text-[13.5px] sm:leading-[1.6] lg:text-[clamp(14.5px,1.05vw,16.5px)] lg:leading-[1.72]'} {hoveredPara === null
+								? i === 0
+									? 'text-white'
+									: 'text-white/75'
+								: hoveredPara === i
+									? 'lg:translate-x-1 text-white'
+									: i === 0
+										? 'text-white/60'
+										: 'text-white/42'}"
+							style="--rd: {100 + i * 80}ms"
+						>
+							{paragraph}
+						</p>
+					{/each}
+				</div>
+
+				<!-- Framed architectural origin & label cells -->
+				<div
+					class="reveal mt-3 grid max-w-[340px] grid-cols-2 overflow-hidden rounded-[7px] border border-[#c8c8c8]/35 bg-white/[0.015] sm:mt-5 sm:max-w-[380px] lg:mt-8"
+					style="--rd: 420ms"
+				>
+					<div class="border-r border-[#c8c8c8]/30 px-3 py-2 sm:px-4 sm:py-3">
+						<p class="font-inter text-[8.5px] font-semibold uppercase tracking-[0.22em] text-white/45 sm:text-[9.5px]">
+							origin
+						</p>
+						<p class="mt-0.5 font-darker-grotesque text-[14px] font-medium lowercase tracking-[0.04em] text-white/95 sm:mt-1 sm:text-[18px]">
+							bengaluru, india
+						</p>
+					</div>
+					<div class="px-3 py-2 sm:px-4 sm:py-3">
+						<p class="font-inter text-[8.5px] font-semibold uppercase tracking-[0.22em] text-white/45 sm:text-[9.5px]">
+							label
+						</p>
+						<p class="mt-0.5 font-darker-grotesque text-[14px] font-medium lowercase tracking-[0.04em] text-white/95 sm:mt-1 sm:text-[18px]">
+							e clan records
+						</p>
+					</div>
+				</div>
 			</div>
 		</div>
 	</div>

@@ -11,6 +11,7 @@
 		{ id: 'aboutme', label: 'about me', href: '#aboutme' }
 	];
 
+	let headerEl = $state<HTMLElement | null>(null);
 	let navEl = $state<HTMLElement | null>(null);
 	let linkEls = $state<Record<string, HTMLAnchorElement | null>>({});
 	let hoveredId = $state<string | null>(null);
@@ -42,14 +43,26 @@
 	});
 
 	onMount(() => {
+		const syncNavHeight = () => {
+			if (!headerEl) return;
+			const h = Math.ceil(headerEl.offsetHeight);
+			if (h > 0) {
+				document.documentElement.style.setProperty('--nav-h', `${h}px`);
+			}
+		};
+
+		syncNavHeight();
 		measureActivePill(activeSection);
 
 		const ro = new ResizeObserver(() => {
+			syncNavHeight();
 			layoutTick += 1;
 		});
+		if (headerEl) ro.observe(headerEl);
 		if (navEl) ro.observe(navEl);
 
 		document.fonts?.ready.then(() => {
+			syncNavHeight();
 			layoutTick += 1;
 		});
 
@@ -74,6 +87,7 @@
 <!-- Fixed navbar: KE logo on top, responsive 4-link pill bar below with sliding
      active indicator. Frosted capsule on mobile; open architectural row on desktop. -->
 <header
+	bind:this={headerEl}
 	class="navbar pointer-events-none fixed inset-x-0 top-0 z-[100] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]
 		{activeSection === 'footer' ? '-translate-y-8 opacity-0' : 'translate-y-0 opacity-100'}"
 >

@@ -22,11 +22,19 @@
 
 html,
 body {
+	--nav-h: calc(114px + env(safe-area-inset-top, 0px));
 	background-color: #0f0f10;
 	color-scheme: dark;
 	-webkit-tap-highlight-color: transparent;
 	scrollbar-width: thin;
 	scrollbar-color: rgba(255, 255, 255, 0.22) #0f0f10;
+}
+
+@media (min-width: 768px) {
+	html,
+	body {
+		--nav-h: 152px;
+	}
 }
 
 ::-webkit-scrollbar {
