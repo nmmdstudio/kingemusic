@@ -354,8 +354,9 @@
 	onpointerup={onWindowPointerUp}
 />
 
-<!-- Discography: post-navbar flex stage guaranteeing equal visual distance for the
-     title & listening dock strictly between the album art and the bottom slider. -->
+<!-- Discography: post-navbar flex stage. The coverflow artwork + title dock center
+     as one group in the band below the navbar (equal flex spacers above and below);
+     the scrub slider stays pinned to the section bottom. -->
 <section
 	aria-label="Discography coverflow"
 	class="section-discography relative flex h-[100svh] w-full flex-col overflow-hidden border-t border-[#b8b8b8] pb-[max(20px,env(safe-area-inset-bottom))] pt-[var(--nav-h)] md:pb-[26px]"
@@ -365,14 +366,18 @@
 
 	<!-- Usable post-navbar stage -->
 	<div bind:this={contentEl} class="relative z-10 flex min-h-0 flex-1 flex-col items-center">
-		<!-- Row 1: 3D Coverflow Stage (exact coverSize height cleanly below navbar) -->
+		<!-- Top spacer (2 flex units): holds the artwork at its centered height
+		     while the title dock floats centered in the gap below (1:1 spacers) -->
+		<div class="min-h-[12px] w-full flex-[2]" aria-hidden="true"></div>
+
+		<!-- Row 1: 3D Coverflow Stage (full coverSize height) -->
 		<div
 			bind:this={stageEl}
 			data-horizontal-scroll
 			role="region"
 			aria-label="Record shelf"
 			onpointerdown={onStagePointerDown}
-			class="discography-stage reveal relative mt-3 w-full shrink-0 touch-pan-y select-none md:mt-4 {isStageDragging
+			class="discography-stage reveal relative w-full shrink-0 touch-pan-y select-none {isStageDragging
 				? 'cursor-grabbing'
 				: 'cursor-grab'}"
 			style="height: {coverSize}px; perspective: 2400px; --cover-s: {coverSize}px; --spine-w: {spineWidth}px; --rd: 60ms;"
@@ -431,10 +436,10 @@
 							aria-hidden={!isLeft}
 						>
 							<span class="surface-grain absolute inset-0 opacity-[0.22]" aria-hidden="true"></span>
-							<span class="relative z-10 font-inter text-[7.5px] font-medium tabular-nums tracking-[0.04em] text-white/40 sm:text-[8.5px]">
+							<span class="relative z-10 font-darker-grotesque text-[7.5px] font-medium tabular-nums tracking-[0.04em] text-white/40 sm:text-[8.5px]">
 								{String(index + 1).padStart(2, '0')}
 							</span>
-							<span class="spine-title relative z-10 font-serif-display text-[9.5px] font-semibold uppercase tracking-[0.18em] text-white/90 sm:text-[12px]">
+							<span class="spine-title relative z-10 font-darker-grotesque text-[9.5px] font-semibold uppercase tracking-[0.18em] text-white/90 sm:text-[12px]">
 								{item.title}
 							</span>
 							<span class="relative z-10 h-2 w-px rounded-full bg-white/25"></span>
@@ -451,10 +456,10 @@
 							aria-hidden={!isRight}
 						>
 							<span class="surface-grain absolute inset-0 opacity-[0.22]" aria-hidden="true"></span>
-							<span class="relative z-10 font-inter text-[7.5px] font-medium tabular-nums tracking-[0.04em] text-white/40 sm:text-[8.5px]">
+							<span class="relative z-10 font-darker-grotesque text-[7.5px] font-medium tabular-nums tracking-[0.04em] text-white/40 sm:text-[8.5px]">
 								{String(index + 1).padStart(2, '0')}
 							</span>
-							<span class="spine-title relative z-10 font-serif-display text-[9.5px] font-semibold uppercase tracking-[0.18em] text-white/90 sm:text-[12px]">
+							<span class="spine-title relative z-10 font-darker-grotesque text-[9.5px] font-semibold uppercase tracking-[0.18em] text-white/90 sm:text-[12px]">
 								{item.title}
 							</span>
 							<span class="relative z-10 h-2 w-px rounded-full bg-white/25"></span>
@@ -464,10 +469,14 @@
 			{/each}
 		</div>
 
-		<!-- Row 2: Title + Sculpted Listening Dock — centered at exact equal distance
-		     between the bottom edge of the album art and the top of the bottom slider. -->
+		<!-- Mid spacer: lifts the title dock off the artwork so it centers in
+		     the gap between the artwork and the scrub slider -->
+		<div class="min-h-[8px] w-full flex-1" aria-hidden="true"></div>
+
+		<!-- Row 2: Title + Sculpted Listening Dock, centered between the
+		     artwork and the bottom slider. -->
 		<div
-			class="discography-hud reveal-fade relative z-20 flex min-h-0 w-[calc(100%-36px)] max-w-[600px] flex-1 flex-col items-center justify-center text-center"
+			class="discography-hud reveal-fade relative z-20 flex w-[calc(100%-36px)] max-w-[600px] shrink-0 flex-col items-center justify-center text-center"
 			style="--rd: 140ms;"
 		>
 			{#key `${focusedIndex}-${currentRecord.title}`}
@@ -476,17 +485,17 @@
 					in:fade={{ duration: 180 }}
 				>
 					<span
-						class="font-serif-display text-[15px] italic tabular-nums tracking-[0.04em] text-white/40 sm:text-[18px]"
+						class="font-darker-grotesque text-[15px] font-medium tabular-nums tracking-[0.04em] text-white/40 sm:text-[18px]"
 					>
 						№ {String(focusedIndex + 1).padStart(2, '0')}
 					</span>
 					<h2
-						class="font-serif-display text-[clamp(28px,5.8vw,46px)] font-semibold uppercase leading-[0.95] tracking-[0.03em] text-white"
+						class="font-darker-grotesque text-[clamp(28px,5.8vw,46px)] font-semibold uppercase leading-[0.95] tracking-[0.03em] text-white"
 					>
 						{currentRecord.title}
 					</h2>
 					<span
-						class="font-serif-display text-[15px] italic tabular-nums tracking-[0.04em] text-white/50 sm:text-[19px]"
+						class="font-darker-grotesque text-[15px] font-medium tabular-nums tracking-[0.04em] text-white/50 sm:text-[19px]"
 					>
 						{currentRecord.duration}
 					</span>
@@ -548,30 +557,38 @@
 				</a>
 			</div>
 
-			{#if playingKey === `${focusedIndex}-${currentRecord.slug}`}
-				<div class="mt-2.5 h-[2px] w-[200px] overflow-hidden rounded-full bg-white/15 sm:w-[240px]">
-					<div
-						class="h-full bg-white transition-[width] duration-150"
-						style="width: {audioProgress * 100}%;"
-					></div>
-				</div>
-			{:else if audioNotice}
-				<p
-					class="mt-2 font-serif-display text-[15px] italic tracking-[0.06em] text-white/60"
-					in:fade={{ duration: 160 }}
-					out:fade={{ duration: 160 }}
-				>
-					{audioNotice}
-				</p>
-			{/if}
+			<!-- Fixed-height status slot: progress / notice appear without
+			     reflowing anything above or below -->
+			<div class="mt-2 flex h-[22px] w-full items-center justify-center">
+				{#if playingKey === `${focusedIndex}-${currentRecord.slug}`}
+					<div class="h-[2px] w-[200px] overflow-hidden rounded-full bg-white/15 sm:w-[240px]">
+						<div
+							class="h-full bg-white transition-[width] duration-150"
+							style="width: {audioProgress * 100}%;"
+						></div>
+					</div>
+				{:else if audioNotice}
+					<p
+						class="font-darker-grotesque text-[15px] font-medium leading-none tracking-[0.06em] text-white/60"
+						in:fade={{ duration: 160 }}
+						out:fade={{ duration: 160 }}
+					>
+						{audioNotice}
+					</p>
+				{/if}
+			</div>
 		</div>
+
+		<!-- Bottom spacer: pairs with the mid spacer to keep the title dock
+		     centered above the slider -->
+		<div class="min-h-[8px] w-full flex-1" aria-hidden="true"></div>
 
 		<!-- Row 3: Draggable horizontal scrollbar anchored cleanly at the bottom -->
 		<div
 			class="discography-slider reveal-fade relative z-20 flex w-[calc(100%-44px)] max-w-[460px] shrink-0 items-center gap-3.5 md:gap-4"
 			style="--rd: 180ms;"
 		>
-			<span class="font-inter text-[11px] font-medium tabular-nums tracking-[0.12em] text-white/50">
+			<span class="font-darker-grotesque text-[11px] font-medium tabular-nums tracking-[0.12em] text-white/50">
 				{String(focusedIndex + 1).padStart(2, '0')}
 			</span>
 
@@ -612,7 +629,7 @@
 				></div>
 			</div>
 
-			<span class="font-inter text-[11px] font-medium tabular-nums tracking-[0.12em] text-white/50">
+			<span class="font-darker-grotesque text-[11px] font-medium tabular-nums tracking-[0.12em] text-white/50">
 				{String(records.length).padStart(2, '0')}
 			</span>
 		</div>

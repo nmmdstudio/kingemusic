@@ -19,7 +19,10 @@
 
 	const activeSection = $derived.by(() => {
 		const id = sectionIds[activeIndex] ?? 'home';
-		return id.startsWith('media-') ? 'media' : id;
+		if (id.startsWith('home')) return 'home';
+		if (id.startsWith('media-')) return 'media';
+		if (id.startsWith('footer')) return 'footer';
+		return id;
 	});
 
 	onMount(() => {

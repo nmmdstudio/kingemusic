@@ -1,83 +1,416 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import Marquee from './Marquee.svelte';
-	import SmoothStadium from './SmoothStadium.svelte';
 
-	const glowColors = [
-		'#6C94FC',
-		'#FFA800',
-		'#FAEF82',
-		'#511E1E',
-		'#4E7248',
-		'#FAFBC1',
-		'#F99987',
-		'#9DDE32',
-		'#6ea6ff'
-	];
+	interface AcousticString {
+		baseY: number;
+		disp: number;
+		vel: number;
+		pluckX: number;
+		energy: number;
+		chordGlow: number;
+		harmonicMode: number;
+	}
 
 	let sectionEl = $state<HTMLElement | null>(null);
+	let stageEl = $state<HTMLDivElement | null>(null);
+	let canvasEl = $state<HTMLCanvasElement | null>(null);
+
 	let portraitHovered = $state(false);
 	let ctaHovered = $state(false);
-
-	let targetX = 0;
-	let targetY = 0;
-	let currentX = $state(0);
-	let currentY = $state(0);
-
 	let ctaOffsetX = $state(0);
 	let ctaOffsetY = $state(0);
+	let parallaxX = $state(0);
+	let parallaxY = $state(0);
+	let glowBoost = $state(0);
+	let soundEnabled = $state(false);
 
-	let reducedMotion = false;
-	let isFinePointer = false;
+	let reducedMotion = $state(false);
+	let isFinePointer = $state(false);
+
+	let audioCtx: AudioContext | null = null;
+	let chordStep = 0;
+
+	// D minor pentatonic for vertical harp strums + lush studio chords for tap/click strikes
+	const PENTATONIC = [
+		146.83, 174.61, 196.0, 220.0, 261.63, 293.66, 349.23, 392.0, 440.0, 523.25, 587.33, 698.46, 783.99, 880.0
+	];
+	const CHORDS = [
+		[146.83, 220.0, 261.63, 329.63], // Dm9
+		[174.61, 220.0, 261.63, 329.63], // Fmaj7
+		[130.81, 196.0, 246.94, 293.66], // Cmaj9
+		[196.0, 233.08, 293.66, 349.23] // Gm7
+	];
+
+	function ensureAudio(): AudioContext | null {
+		if (!soundEnabled) return null;
+		if (!audioCtx && typeof window !== 'undefined') {
+			const Ctor =
+				window.AudioContext ||
+				(window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+			if (Ctor) audioCtx = new Ctor();
+		}
+		if (audioCtx?.state === 'suspended') {
+			void audioCtx.resume();
+		}
+		return audioCtx;
+	}
+
+	function playTone(
+		freq: number,
+		dur = 0.45,
+		gainPeak = 0.04,
+		type: 'sine' | 'triangle' | 'sawtooth' | 'square' = 'triangle'
+	) {
+		const ctx = ensureAudio();
+		if (!ctx) return;
+		const now = ctx.currentTime;
+		const osc = ctx.createOscillator();
+		const gain = ctx.createGain();
+		osc.type = type;
+		osc.frequency.setValueAtTime(freq, now);
+		gain.gain.setValueAtTime(0.0001, now);
+		gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.015);
+		gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+		osc.connect(gain);
+		gain.connect(ctx.destination);
+		osc.start(now);
+		osc.stop(now + dur + 0.03);
+	}
+
+	function toggleSound() {
+		soundEnabled = !soundEnabled;
+		if (soundEnabled) {
+			playTone(293.66, 0.4, 0.038, 'sine');
+		}
+	}
 
 	onMount(() => {
 		reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		isFinePointer = window.matchMedia('(pointer: fine)').matches;
-		if (reducedMotion || !isFinePointer || !sectionEl) return;
 
+		const canvas = canvasEl;
+		const stage = stageEl;
+		const section = sectionEl;
+		if (!canvas || !stage || !section) return;
+		const ctx = canvas.getContext('2d');
+		if (!ctx) return;
+
+		let width = 0;
+		let height = 0;
+		let dpr = 1;
 		let inView = true;
+		let strings: AcousticString[] = [];
+
+		let prevPointerY = -9999;
+		let pointerX = -9999;
+		let pointerY = -9999;
+		let pointerActive = false;
+		let targetPx = 0;
+		let targetPy = 0;
+		let time = 0;
+		let lastTime = performance.now();
+		let lastAudioTick = 0;
+
+		const initStrings = () => {
+			const count = width < 640 ? 68 : 92;
+			const padY = 6;
+			const spanY = Math.max(1, height - padY * 2);
+			strings = Array.from({ length: count }, (_, i) => ({
+				baseY: padY + (i / (count - 1)) * spanY,
+				disp: 0,
+				vel: 0,
+				pluckX: width * 0.5,
+				energy: 0,
+				chordGlow: 0,
+				harmonicMode: 1
+			}));
+		};
+
+		const resize = () => {
+			const rect = stage.getBoundingClientRect();
+			width = Math.max(1, rect.width);
+			height = Math.max(1, rect.height);
+			dpr = Math.min(window.devicePixelRatio || 1, 2);
+			canvas.width = Math.round(width * dpr);
+			canvas.height = Math.round(height * dpr);
+			initStrings();
+			drawFrame(0);
+		};
+
+		// Variant 01 + 05 combined: vertical sweep strums crossed strings like an acoustic harp
+		// AND softly excites sympathetic 5th & octave companion strings.
+		const strumStrings = (x: number, y: number, prevY: number) => {
+			if (reducedMotion || strings.length === 0) return;
+			const minY = Math.min(y, prevY);
+			const maxY = Math.max(y, prevY);
+			const dir = y >= prevY ? 1 : -1;
+			const speed = Math.min(28, Math.max(8, Math.abs(y - prevY) * 1.35));
+			const now = performance.now();
+
+			for (let i = 0; i < strings.length; i++) {
+				const st = strings[i];
+				if (st.baseY >= minY - 4 && st.baseY <= maxY + 4) {
+					st.vel += dir * speed * 15;
+					st.pluckX = x;
+					st.energy = 1;
+					st.harmonicMode = 1;
+
+					// Gentle sympathetic resonance on the musical 5th (+14 / -14 strings)
+					const fifthUp = i - 14;
+					if (fifthUp >= 0) {
+						strings[fifthUp].vel -= dir * speed * 4.2;
+						strings[fifthUp].pluckX = x;
+						strings[fifthUp].energy = Math.max(strings[fifthUp].energy, 0.42);
+						strings[fifthUp].chordGlow = Math.max(strings[fifthUp].chordGlow, 0.55);
+						strings[fifthUp].harmonicMode = 2;
+					}
+
+					if (now - lastAudioTick > 55) {
+						lastAudioTick = now;
+						const noteIdx = Math.floor((1 - i / strings.length) * (PENTATONIC.length - 1));
+						playTone(PENTATONIC[Math.max(0, Math.min(PENTATONIC.length - 1, noteIdx))], 0.45, 0.036, 'triangle');
+					}
+				}
+			}
+		};
+
+		// Variant 05: clicking or tapping anywhere strikes a lush sympathetic chord across
+		// musical 3rd, 5th, 7th, and octave intervals with glowing harmonic overtone beads.
+		const strikeChord = (centerIdx: number, strikeX: number) => {
+			if (reducedMotion || strings.length === 0) return;
+			const intervals = [0, 8, 14, 22, -8, -14, 28, -22];
+			for (const offset of intervals) {
+				const idx = centerIdx + offset;
+				if (idx >= 0 && idx < strings.length) {
+					const falloff = Math.max(0.48, 1 - Math.abs(offset) * 0.02);
+					const dir = offset >= 0 ? -1 : 1;
+					strings[idx].vel += dir * 285 * falloff;
+					strings[idx].pluckX = strikeX;
+					strings[idx].energy = Math.min(1, 0.96 * falloff);
+					strings[idx].chordGlow = Math.min(1, falloff);
+					strings[idx].harmonicMode = Math.abs(offset) === 14 || Math.abs(offset) === 28 ? 2 : 1;
+				}
+			}
+			const notes = CHORDS[chordStep % CHORDS.length];
+			chordStep += 1;
+			notes.forEach((n, idx) => {
+				setTimeout(() => playTone(n, 1.05, 0.032, 'sine'), idx * 24);
+			});
+		};
+
+		const drawFrame = (dt: number) => {
+			if (!ctx || width <= 0 || height <= 0) return;
+
+			if (!reducedMotion && dt > 0) {
+				time += dt;
+				parallaxX += (targetPx - parallaxX) * Math.min(1, dt * 6);
+				parallaxY += (targetPy - parallaxY) * Math.min(1, dt * 6);
+			}
+
+			ctx.save();
+			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+			ctx.clearRect(0, 0, width, height);
+
+			const cx = width * 0.5 + parallaxX * 8;
+			const cy = height * 0.5 + parallaxY * 6;
+			const portraitR = width < 640 ? Math.min(width * 0.31, 128) : Math.min(height * 0.31, 178);
+			const apertureR = portraitR + (portraitHovered ? 44 : 32);
+
+			const padX = width < 640 ? 16 : 36;
+			const samples = width < 640 ? 56 : 80;
+			const usableW = Math.max(1, width - padX * 2);
+			const stepX = usableW / samples;
+
+			let totalEnergy = 0;
+
+			for (let sIdx = 0; sIdx < strings.length; sIdx++) {
+				const st = strings[sIdx];
+
+				if (!reducedMotion && dt > 0) {
+					// Chord-struck strings ring with slightly longer resonant sustain;
+					// direct harp strums snap back crisply.
+					const k = st.chordGlow > 0.15 ? 155 : 192;
+					const damping = st.chordGlow > 0.15 ? 2.85 : 4.8;
+					const acc = -k * st.disp - damping * st.vel;
+					st.vel += acc * dt;
+					st.disp += st.vel * dt;
+					st.energy = Math.max(0, st.energy - dt * (st.chordGlow > 0.15 ? 0.62 : 1.25));
+					st.chordGlow = Math.max(0, st.chordGlow - dt * 0.52);
+				}
+
+				const dyCenter = st.baseY - cy;
+				const absDy = Math.abs(dyCenter);
+				const signY = dyCenter >= 0 ? 1 : -1;
+
+				totalEnergy += st.energy;
+
+				const nearAperture = Math.exp(-Math.pow((absDy - apertureR * 0.72) / (apertureR * 0.65), 2));
+				const baseAlpha = 0.07 + nearAperture * 0.16 + st.energy * 0.52;
+				const clampedAlpha = Math.min(0.9, baseAlpha);
+
+				ctx.beginPath();
+				for (let j = 0; j <= samples; j++) {
+					const x = padX + j * stepX;
+					const normX = j / samples;
+					const dxC = x - cx;
+
+					// Smooth Gaussian magnetic parting around King E's circular portrait
+					const horizEnv = Math.exp(-Math.pow(dxC / (apertureR * 1.12), 2));
+					const targetGap = Math.max(0, apertureR - absDy);
+					let partOffset = signY * targetGap * horizEnv * 1.12;
+					if (absDy < 4) {
+						partOffset = (sIdx % 2 === 0 ? -1 : 1) * apertureR * horizEnv * 1.04;
+					}
+
+					const pinEnv = Math.pow(Math.sin(normX * Math.PI), 0.38);
+
+					// Localized harp pluck envelope + harmonic overtone shimmer for chord resonance
+					const pluckEnv = Math.exp(-Math.pow((x - st.pluckX) / (width * (st.chordGlow > 0.15 ? 0.34 : 0.22)), 2));
+					const overtone =
+						st.chordGlow > 0.08
+							? Math.sin(normX * Math.PI * st.harmonicMode * 2 + time * 5.0 + sIdx * 0.22) * st.chordGlow * 0.38
+							: 0;
+
+					// Subtle sustained bow pull near resting cursor
+					const bowPull =
+						pointerActive && !reducedMotion
+							? Math.exp(-Math.pow((st.baseY - pointerY) / 48, 2)) *
+								Math.exp(-Math.pow((x - pointerX) / 145, 2)) *
+								Math.sin(time * 8.5 + sIdx * 0.3) *
+								3.2
+							: 0;
+
+					const breath = reducedMotion
+						? 0
+						: Math.sin(time * 0.92 + sIdx * 0.16) * 1.35 * Math.sin(normX * Math.PI * 2);
+
+					const musicOffset = st.disp * (pluckEnv + overtone) + bowPull + breath;
+					const y = st.baseY + (partOffset + musicOffset) * pinEnv;
+
+					if (j === 0) ctx.moveTo(x, y);
+					else ctx.lineTo(x, y);
+				}
+
+				if (st.energy > 0.08) {
+					// Blend seamlessly between warm champagne-ivory (harp pluck) & luminous chartreuse-gold (chord resonance)
+					const cg = st.chordGlow;
+					const sr = Math.round(252 + (226 - 252) * cg);
+					const sg = Math.round(244 + (248 - 244) * cg);
+					const sb = Math.round(220 + (182 - 220) * cg);
+					ctx.strokeStyle = `rgba(${sr}, ${sg}, ${sb}, ${clampedAlpha.toFixed(3)})`;
+					ctx.lineWidth = 0.65 + st.energy * 0.8;
+				} else {
+					ctx.strokeStyle = `rgba(255, 255, 255, ${clampedAlpha.toFixed(3)})`;
+					ctx.lineWidth = nearAperture > 0.45 ? 0.72 : 0.5;
+				}
+				ctx.stroke();
+
+				// Luminous harmonic overtone beads riding chord-resonating strings
+				if (st.chordGlow > 0.26 && st.energy > 0.24) {
+					const beadNorm = 0.5 + Math.sin(time * 2.5 + sIdx * 0.55) * 0.36;
+					const bx = padX + beadNorm * usableW;
+					const bdx = bx - cx;
+					const bEnv = Math.exp(-Math.pow(bdx / (apertureR * 1.12), 2));
+					const bGap = Math.max(0, apertureR - absDy);
+					const by = st.baseY + signY * bGap * bEnv * 1.12;
+					ctx.fillStyle = `rgba(236, 248, 198, ${(st.chordGlow * 0.86).toFixed(2)})`;
+					ctx.beginPath();
+					ctx.arc(bx, by, 2.1, 0, Math.PI * 2);
+					ctx.fill();
+				}
+
+				// Crisp margin bridge pins
+				ctx.fillStyle =
+					st.energy > 0.12
+						? `rgba(248, 244, 212, ${(0.28 + st.energy * 0.52).toFixed(2)})`
+						: 'rgba(255, 255, 255, 0.17)';
+				ctx.fillRect(padX - 1.5, st.baseY - 0.5, 3, 1);
+				ctx.fillRect(width - padX - 1.5, st.baseY - 0.5, 3, 1);
+			}
+
+			glowBoost = Math.min(1, totalEnergy / Math.max(1, strings.length * 0.28));
+			ctx.restore();
+		};
+
+		const ro = new ResizeObserver(resize);
+		ro.observe(stage);
+		resize();
+
 		const io = new IntersectionObserver(
 			(entries) => {
 				inView = entries[0]?.isIntersecting ?? false;
 			},
-			{ threshold: 0.05 }
+			{ threshold: 0.04 }
 		);
-		io.observe(sectionEl);
+		io.observe(section);
+
+		const onPointerMove = (e: PointerEvent) => {
+			const rect = stage.getBoundingClientRect();
+			const nx = ((e.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2;
+			const ny = ((e.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 2;
+			targetPx = nx;
+			targetPy = ny;
+
+			const lx = e.clientX - rect.left;
+			const ly = e.clientY - rect.top;
+			if (pointerActive && ly >= 0 && ly <= rect.height) {
+				strumStrings(lx, ly, prevPointerY);
+			}
+			prevPointerY = ly;
+			pointerX = lx;
+			pointerY = ly;
+			pointerActive = true;
+		};
+
+		const onPointerDown = (e: PointerEvent) => {
+			const rect = stage.getBoundingClientRect();
+			const lx = e.clientX - rect.left;
+			const ly = e.clientY - rect.top;
+			if (ly < 0 || ly > rect.height) return;
+			const idx = Math.max(
+				0,
+				Math.min(
+					strings.length - 1,
+					Math.round(((ly - 6) / Math.max(1, height - 12)) * (strings.length - 1))
+				)
+			);
+			strikeChord(idx, lx);
+		};
+
+		const onPointerLeave = () => {
+			pointerActive = false;
+			targetPx = 0;
+			targetPy = 0;
+		};
+
+		section.addEventListener('pointermove', onPointerMove);
+		stage.addEventListener('pointerdown', onPointerDown);
+		section.addEventListener('pointerleave', onPointerLeave);
 
 		let raf = 0;
-		const tick = () => {
+		const tick = (now: number) => {
+			const dt = Math.min(0.04, Math.max(0.001, (now - lastTime) / 1000));
+			lastTime = now;
 			if (inView && !document.hidden) {
-				currentX += (targetX - currentX) * 0.08;
-				currentY += (targetY - currentY) * 0.08;
+				drawFrame(dt);
 			}
 			raf = requestAnimationFrame(tick);
 		};
 		raf = requestAnimationFrame(tick);
 
-		const handleMove = (e: PointerEvent) => onSectionMove(e);
-		const handleLeave = () => onSectionLeave();
-		sectionEl.addEventListener('pointermove', handleMove);
-		sectionEl.addEventListener('pointerleave', handleLeave);
-
 		return () => {
 			cancelAnimationFrame(raf);
+			ro.disconnect();
 			io.disconnect();
-			sectionEl?.removeEventListener('pointermove', handleMove);
-			sectionEl?.removeEventListener('pointerleave', handleLeave);
+			section.removeEventListener('pointermove', onPointerMove);
+			stage.removeEventListener('pointerdown', onPointerDown);
+			section.removeEventListener('pointerleave', onPointerLeave);
+			if (audioCtx) {
+				void audioCtx.close();
+				audioCtx = null;
+			}
 		};
 	});
-
-	function onSectionMove(e: PointerEvent) {
-		if (reducedMotion || !isFinePointer || !sectionEl) return;
-		const rect = sectionEl.getBoundingClientRect();
-		targetX = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
-		targetY = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
-	}
-
-	function onSectionLeave() {
-		targetX = 0;
-		targetY = 0;
-	}
 
 	function onCtaMove(e: PointerEvent) {
 		if (reducedMotion || !isFinePointer) return;
@@ -96,63 +429,137 @@
 	}
 </script>
 
-<!-- Hero ("home"): 3 equal flex-1 spacers strictly inside the post-navbar viewport
-     (pt-[var(--nav-h)], pb matching section frame) so the entire Hero composition
-     centers in the non-navbar viewport AND the CTA sits equidistantly between the
-     100%-smoothed stadium and the bottom border of the section. -->
+<!-- Hero ("home"): 92-string Acoustic Harp + Sympathetic Chord Resonator strictly centered
+     inside the post-navbar viewport with an equidistant CTA pill below. -->
 <section
 	bind:this={sectionEl}
 	aria-label="Hero"
 	class="section-hero relative flex h-[100svh] w-full flex-col overflow-hidden pb-[max(8px,env(safe-area-inset-bottom))] pt-[var(--nav-h)] md:pb-[14px]"
 >
-	<!-- Spacer 1: navbar bottom → stadium top -->
-	<div class="min-h-[12px] flex-1" aria-hidden="true"></div>
+	<!-- Subtle scoped darkroom grain -->
+	<div class="surface-grain absolute inset-0 z-0 opacity-[0.16]" aria-hidden="true"></div>
 
-	<!-- Stadium + glow + portrait stage -->
-	<div class="relative flex h-[min(66svh,560px)] w-full min-w-0 shrink-0 items-center justify-center px-[24px] sm:px-[4%] md:h-[min(64svh,620px)] md:px-[2.7%]">
-		<!-- 1px 100% corner-smoothed stadium: vertical on mobile, horizontal on tablet & desktop -->
-		<SmoothStadium class="hero-stadium reveal-fade h-full w-full">
-			<div class="surface-grain absolute inset-0 z-[1] opacity-[0.28]" aria-hidden="true"></div>
-			<Marquee
-				class="hero-marquee relative z-0 font-bricolage text-[36vw] font-extrabold uppercase leading-none text-white/[0.17] sm:text-[30vw] md:text-[26vw]"
-			/>
-		</SmoothStadium>
-
-		<!-- Multicolor glow wheel centered inside the stadium -->
+	<!-- Atmospheric champagne-gold + slate-indigo studio background glow (breathes with string energy) -->
+	<div
+		class="pointer-events-none absolute inset-x-0 bottom-0 top-[var(--nav-h)] z-0 overflow-hidden"
+		aria-hidden="true"
+	>
 		<div
-			class="hero-glow-multicolor pointer-events-none absolute left-1/2 top-1/2 z-[5] h-[min(92vw,680px)] w-[min(92vw,680px)] -translate-x-1/2 -translate-y-1/2 transition-opacity duration-700"
-			style="opacity: {portraitHovered ? 0.34 : 0.21}; margin-left: {-currentX * 22}px; margin-top: {-currentY * 18}px;"
+			class="absolute left-1/2 top-[46%] h-[min(92vw,760px)] w-[min(96vw,940px)] -translate-x-1/2 -translate-y-1/2 rounded-full blur-[95px] transition-opacity duration-500 md:blur-[125px]"
+			style="background: radial-gradient(ellipse at 44% 46%, rgba(250, 239, 130, 0.17) 0%, rgba(157, 222, 50, 0.07) 26%, rgba(108, 148, 252, 0.12) 52%, rgba(15, 15, 16, 0) 76%); opacity: {(0.76 + glowBoost * 0.24).toFixed(2)}; margin-left: {-parallaxX * 24}px; margin-top: {-parallaxY * 18}px;"
+		></div>
+	</div>
+
+	<!-- Quiet opt-in Web Audio harp & chord synth toggle -->
+	<div
+		class="absolute right-[18px] top-[calc(var(--nav-h)+6px)] z-30 flex items-center md:right-[32px] md:top-[calc(var(--nav-h)-34px)]"
+	>
+		<button
+			type="button"
+			onclick={toggleSound}
+			aria-pressed={soundEnabled}
+			class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-inter text-[9.5px] font-medium uppercase tracking-[0.2em] backdrop-blur-sm transition-all duration-250 active:scale-95 {soundEnabled
+				? 'border-white/60 bg-white text-[#111111]'
+				: 'border-white/15 bg-[#0f0f10]/80 text-white/65 hover:border-white/35 hover:text-white'}"
+		>
+			<svg
+				class="h-2.5 w-2.5"
+				viewBox="0 0 12 12"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.3"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+			>
+				<path d="M2 4.5h2l2.5-2v7L4 7.5H2v-3Z" />
+				{#if soundEnabled}
+					<path d="M8.5 3.8a3.2 3.2 0 0 1 0 4.4M10 2.4a5.2 5.2 0 0 1 0 7.2" />
+				{:else}
+					<path d="M8.5 4.2 11 7.8M11 4.2 8.5 7.8" />
+				{/if}
+			</svg>
+			<span>{soundEnabled ? 'sound on' : 'sound'}</span>
+		</button>
+	</div>
+
+	<!-- Spacer 1: navbar bottom → string stage -->
+	<div class="min-h-[8px] flex-1" aria-hidden="true"></div>
+
+	<!-- Open-frame 92-String Harp & Chord Resonator Stage -->
+	<div
+		bind:this={stageEl}
+		class="relative flex h-[min(70svh,600px)] w-full min-w-0 shrink-0 cursor-crosshair items-center justify-center overflow-hidden select-none md:h-[clamp(500px,74svh,750px)] md:max-h-[calc(100svh-var(--nav-h)-92px)]"
+	>
+		<!-- Focused studio portrait halo behind the parted strings -->
+		<div
+			class="pointer-events-none absolute left-1/2 top-1/2 z-0 h-[min(78vw,480px)] w-[min(78vw,480px)] -translate-x-1/2 -translate-y-1/2 rounded-full blur-[44px]"
+			style="background: radial-gradient(circle, rgba(250, 239, 130, 0.16) 0%, rgba(108, 148, 252, 0.1) 50%, rgba(0, 0, 0, 0) 74%); margin-left: {-parallaxX * 18}px; margin-top: {-parallaxY * 14}px;"
+			aria-hidden="true"
+		></div>
+
+		<!-- Split colossal editorial typography sliced cleanly by the vibrating strings -->
+		<div
+			class="pointer-events-none absolute inset-x-[24px] inset-y-[12px] z-[1] flex flex-col justify-between sm:inset-x-[44px] md:inset-x-[64px]"
 			aria-hidden="true"
 		>
-			<div
-				class="hero-glow-wheel reveal-fade grid h-full w-full animate-slow-spin grid-cols-3 blur-[60px] md:blur-[70px]"
-				style="--rd: 150ms"
-			>
-				{#each glowColors as color (color)}
-					<div class="rounded-full" style="background-color: {color};"></div>
-				{/each}
+			<div class="flex items-start justify-between">
+				<span
+					class="font-bricolage text-[clamp(56px,13.5vw,196px)] font-extrabold uppercase leading-[0.82] tracking-[-0.03em] text-white/[0.11]"
+					style="transform: translate3d({-parallaxX * 12}px, {-parallaxY * 8}px, 0);"
+				>
+					KING
+				</span>
+			</div>
+			<div class="flex items-end justify-between">
+				<span class="mb-3 hidden font-serif-display text-[15px] italic tracking-[0.14em] text-white/45 md:inline-block">
+					E Clan Records
+				</span>
+				<span
+					class="ml-auto font-bricolage text-[clamp(56px,13.5vw,196px)] font-extrabold uppercase leading-[0.82] tracking-[-0.03em] text-white/[0.11]"
+					style="transform: translate3d({parallaxX * 12}px, {parallaxY * 8}px, 0);"
+				>
+					E
+				</span>
 			</div>
 		</div>
 
-		<!-- Circular artist portrait centered inside the stadium -->
+		<!-- Live 60fps acoustic strings parting around portrait -->
+		<canvas
+			bind:this={canvasEl}
+			class="pointer-events-none relative z-[3] h-full w-full"
+			aria-hidden="true"
+		></canvas>
+
+		<!-- Floating Circular Portrait inside an open-air precision aperture reticle -->
 		<div
 			role="presentation"
 			onmouseenter={() => {
 				if (isFinePointer) portraitHovered = true;
 			}}
 			onmouseleave={() => (portraitHovered = false)}
-			class="hero-portrait-wrap reveal-fade absolute left-1/2 top-1/2 z-10 h-[min(58vw,248px)] w-[min(58vw,248px)] -translate-x-1/2 -translate-y-1/2 rounded-full sm:h-[290px] sm:w-[290px] md:h-[clamp(260px,26vw,480px)] md:w-[clamp(260px,26vw,480px)]"
-			style="--rd: 260ms; margin-left: {currentX * 10}px; margin-top: {currentY * 8}px;"
+			class="hero-portrait-wrap reveal-fade absolute left-1/2 top-1/2 z-10 h-[min(56vw,236px)] w-[min(56vw,236px)] -translate-x-1/2 -translate-y-1/2 rounded-full sm:h-[268px] sm:w-[268px] md:h-[min(48svh,340px)] md:w-[min(48svh,340px)]"
+			style="--rd: 180ms; margin-left: {parallaxX * 8}px; margin-top: {parallaxY * 6}px;"
 		>
-			<div
-				class="hero-portrait-ring pointer-events-none absolute -inset-[8px] rounded-full border transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] {portraitHovered
-					? 'scale-100 border-white/35 opacity-100'
-					: 'scale-[0.96] border-white/0 opacity-0'}"
+			<!-- Precision hairline aperture reticle with 4 cardinal registration ticks -->
+			<svg
+				class="pointer-events-none absolute -inset-[18px] h-[calc(100%+36px)] w-[calc(100%+36px)] transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] {portraitHovered
+					? 'scale-[1.03] rotate-[12deg]'
+					: 'scale-100 rotate-0'}"
+				viewBox="0 0 360 360"
+				fill="none"
 				aria-hidden="true"
-			></div>
+			>
+				<circle cx="180" cy="180" r="168" stroke="rgba(250, 244, 214, 0.28)" stroke-width="1" stroke-dasharray="3 6" />
+				<line x1="180" y1="2" x2="180" y2="18" stroke="rgba(250, 244, 214, 0.72)" stroke-width="1.2" />
+				<line x1="180" y1="342" x2="180" y2="358" stroke="rgba(250, 244, 214, 0.72)" stroke-width="1.2" />
+				<line x1="2" y1="180" x2="18" y2="180" stroke="rgba(250, 244, 214, 0.72)" stroke-width="1.2" />
+				<line x1="342" y1="180" x2="358" y2="180" stroke="rgba(250, 244, 214, 0.72)" stroke-width="1.2" />
+			</svg>
+
 			<img
-				class="hero-portrait h-full w-full rounded-full object-cover shadow-[0_36px_80px_-28px_rgba(0,0,0,0.85)] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] {portraitHovered
-					? 'scale-[1.025]'
+				class="hero-portrait h-full w-full rounded-full object-cover shadow-[0_36px_80px_-24px_rgba(0,0,0,0.92)] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] {portraitHovered
+					? 'scale-[1.028]'
 					: 'scale-100'}"
 				src="/images/heroimagekinge.png"
 				alt="King E portrait"
@@ -161,11 +568,11 @@
 		</div>
 	</div>
 
-	<!-- Spacer 2: stadium bottom → CTA top (matches Spacer 1 & Spacer 3) -->
-	<div class="min-h-[12px] flex-1" aria-hidden="true"></div>
+	<!-- Spacer 2: string stage → CTA -->
+	<div class="min-h-[8px] flex-1" aria-hidden="true"></div>
 
-	<!-- Tactile magnetic CTA pill -->
-	<div class="reveal-fade relative z-10 flex shrink-0 justify-center" style="--rd: 380ms">
+	<!-- Equidistant magnetic CTA pill -->
+	<div class="reveal-fade relative z-10 flex shrink-0 justify-center" style="--rd: 280ms">
 		<a
 			href="#discography"
 			onmouseenter={() => {
@@ -173,12 +580,12 @@
 			}}
 			onpointermove={onCtaMove}
 			onpointerleave={onCtaLeave}
-			class="hero-cta-button group flex h-[56px] w-[min(270px,76vw)] items-center justify-center gap-3 rounded-full bg-[#e8e8e8] font-darker-grotesque text-[20px] font-medium lowercase tracking-[0.02em] text-[#141414] shadow-[0_0_0_4px_#ececec,0_20px_48px_-16px_rgba(0,0,0,0.75)] transition-[transform,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-white hover:shadow-[0_0_0_5px_#ffffff,0_24px_56px_-14px_rgba(255,255,255,0.2)] active:scale-[0.97] md:h-[64px] md:w-[300px] md:text-[23px]"
+			class="hero-cta-button group flex h-[54px] w-[min(266px,76vw)] items-center justify-center gap-3 rounded-full bg-[#e8e8e8] font-darker-grotesque text-[20px] font-medium lowercase tracking-[0.02em] text-[#141414] shadow-[0_0_0_4px_#ececec,0_20px_48px_-16px_rgba(0,0,0,0.75)] transition-[transform,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-white hover:shadow-[0_0_0_5px_#ffffff,0_24px_56px_-14px_rgba(255,255,255,0.2)] active:scale-[0.97] md:h-[60px] md:w-[290px] md:text-[22px]"
 			style="transform: translate3d({ctaOffsetX}px, {ctaOffsetY}px, 0) scale({ctaHovered ? 1.03 : 1});"
 		>
 			<span>discover my work</span>
 			<svg
-				class="h-4 w-4 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-y-[3px]"
+				class="h-4 w-4 transition-transform duration-300 group-hover:translate-y-[3px]"
 				viewBox="0 0 16 16"
 				fill="none"
 				stroke="currentColor"
@@ -192,6 +599,6 @@
 		</a>
 	</div>
 
-	<!-- Spacer 3: CTA bottom → bottom section frame (matches Spacer 1 & Spacer 2) -->
-	<div class="min-h-[12px] flex-1" aria-hidden="true"></div>
+	<!-- Spacer 3: CTA → bottom frame -->
+	<div class="min-h-[8px] flex-1" aria-hidden="true"></div>
 </section>
