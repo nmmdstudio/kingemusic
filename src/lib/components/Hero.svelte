@@ -11,7 +11,10 @@
 		harmonicMode: number;
 	}
 
-	let { soundEnabled = $bindable(false) }: { soundEnabled?: boolean } = $props();
+	let {
+		soundEnabled = $bindable(false),
+		userMuted = $bindable(false)
+	}: { soundEnabled?: boolean; userMuted?: boolean } = $props();
 
 	let sectionEl = $state<HTMLElement | null>(null);
 	let stageEl = $state<HTMLDivElement | null>(null);
@@ -80,6 +83,7 @@
 
 	function toggleSound() {
 		soundEnabled = !soundEnabled;
+		userMuted = !soundEnabled;
 		if (soundEnabled) {
 			playTone(293.66, 0.4, 0.038, 'sine');
 		}
@@ -454,7 +458,7 @@
 
 	<!-- Quiet opt-in Web Audio harp & chord synth toggle -->
 	<div
-		class="hero-sound-control absolute right-[1.125rem] top-[calc(var(--nav-h)+0.375rem)] z-30 flex items-center md:right-[2rem] md:top-[calc(var(--nav-h)-2.125rem)]"
+		class="hero-sound-control absolute right-[1.125rem] top-[calc(var(--nav-h)+0.375rem)] z-[110] flex items-center md:right-[2rem] md:top-[calc(var(--nav-h)-2.125rem)]"
 	>
 		<button
 			type="button"

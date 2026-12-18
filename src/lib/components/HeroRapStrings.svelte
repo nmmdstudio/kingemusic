@@ -9,10 +9,12 @@
 
 	let {
 		preset = 'dark-trap',
-		soundEnabled = $bindable(false)
+		soundEnabled = $bindable(false),
+		userMuted = $bindable(false)
 	}: {
 		preset?: RapSoundPresetId;
 		soundEnabled?: boolean;
+		userMuted?: boolean;
 	} = $props();
 
 	const meta = $derived(RAP_PRESETS[preset]);
@@ -54,6 +56,7 @@
 
 	function toggleSound() {
 		soundEnabled = !soundEnabled;
+		userMuted = !soundEnabled;
 		if (soundEnabled) {
 			const label = triggerRapTap(preset, 0.5, 0.5);
 			flashNote(label);
@@ -192,6 +195,11 @@
 					strings[idx].chordGlow = Math.min(1, falloff);
 					strings[idx].harmonicMode = Math.abs(offset) === 14 || Math.abs(offset) === 28 ? 2 : 1;
 				}
+			}
+			// Tapping directly on the strings is an explicit user gesture:
+			// automatically enable sound unless the user manually muted it.
+			if (!soundEnabled && !userMuted) {
+				soundEnabled = true;
 			}
 			if (soundEnabled) {
 				const yNorm = centerIdx / Math.max(1, strings.length - 1);
@@ -452,7 +460,7 @@
 
 	<!-- Top-right shared sound toggle + rap sound concept tag -->
 	<div
-		class="hero-rap-controls absolute right-[1.125rem] top-[calc(var(--nav-h)+0.375rem)] z-30 flex items-center gap-2 md:right-[2rem] md:top-[calc(var(--nav-h)-2.125rem)]"
+		class="hero-rap-controls absolute right-[1.125rem] top-[calc(var(--nav-h)+0.375rem)] z-[110] flex items-center gap-2 md:right-[2rem] md:top-[calc(var(--nav-h)-2.125rem)]"
 	>
 		<button
 			type="button"

@@ -26,6 +26,7 @@
 	let activeIndex = $state(0);
 	let scrollProgress = $state(0);
 	let heroSoundEnabled = $state(false);
+	let heroUserMuted = $state(false);
 	let lenis: Lenis | null = null;
 
 	const activeSection = $derived.by(() => {
@@ -361,11 +362,11 @@
 
 	<main class="page-sections w-full">
 		<section id="home" class="page-section-home navItem section-frame in-view">
-			<Hero bind:soundEnabled={heroSoundEnabled} />
+			<Hero bind:soundEnabled={heroSoundEnabled} bind:userMuted={heroUserMuted} />
 		</section>
 		{#each RAP_PRESET_ORDER as preset (preset)}
 			<section id="home-rap-{preset}" class="page-section-home-rap navItem section-frame">
-				<HeroRapStrings {preset} bind:soundEnabled={heroSoundEnabled} />
+				<HeroRapStrings {preset} bind:soundEnabled={heroSoundEnabled} bind:userMuted={heroUserMuted} />
 			</section>
 		{/each}
 		<section id="discography" class="page-section-discography navItem section-frame">
