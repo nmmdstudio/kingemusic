@@ -3,30 +3,17 @@
 	import Lenis from 'lenis';
 	import NavBar from '$lib/components/NavBar.svelte';
 	import Hero from '$lib/components/Hero.svelte';
-	import HeroRapStrings from '$lib/components/HeroRapStrings.svelte';
-	import { RAP_PRESET_ORDER } from '$lib/audio/rapStringEngines';
 	import Discography from '$lib/components/Discography.svelte';
 	import MediaMosaic from '$lib/components/MediaMosaic.svelte';
 	import AboutMe from '$lib/components/AboutMe.svelte';
 	import Footer from '$lib/components/Footer.svelte';
 
-	// Nav pages, in scroll order: current Home + 10 rap-inspired audio string pages,
-	// followed by Discography, Media, About Me, and Footer.
-	const rapSectionIds = RAP_PRESET_ORDER.map((id) => `home-rap-${id}` as const);
-	const sectionIds = [
-		'home',
-		...rapSectionIds,
-		'discography',
-		'media-mosaic',
-		'aboutme',
-		'footer'
-	] as const;
+	// Nav pages, in scroll order.
+	const sectionIds = ['home', 'discography', 'media-mosaic', 'aboutme', 'footer'] as const;
 	type SectionId = (typeof sectionIds)[number];
 
 	let activeIndex = $state(0);
 	let scrollProgress = $state(0);
-	let heroSoundEnabled = $state(false);
-	let heroUserMuted = $state(false);
 	let lenis: Lenis | null = null;
 
 	const activeSection = $derived.by(() => {
@@ -362,13 +349,8 @@
 
 	<main class="page-sections w-full">
 		<section id="home" class="page-section-home navItem section-frame in-view">
-			<Hero bind:soundEnabled={heroSoundEnabled} bind:userMuted={heroUserMuted} />
+			<Hero />
 		</section>
-		{#each RAP_PRESET_ORDER as preset (preset)}
-			<section id="home-rap-{preset}" class="page-section-home-rap navItem section-frame">
-				<HeroRapStrings {preset} bind:soundEnabled={heroSoundEnabled} bind:userMuted={heroUserMuted} />
-			</section>
-		{/each}
 		<section id="discography" class="page-section-discography navItem section-frame">
 			<Discography active={activeSection === 'discography'} />
 		</section>

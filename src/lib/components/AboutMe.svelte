@@ -65,6 +65,9 @@
 			roughness: 0.52,
 			metalness: 0.05
 		});
+		// Bust: static/models/kinge-bust.glb is the live slot — overwrite that
+		// file with the artist's real scan when available (it currently ships
+		// as a copy of placeholder-bust.glb; the fallback stays as a safety net).
 		const loader = new GLTFLoader();
 		loader
 			.loadAsync('/models/kinge-bust.glb')
