@@ -30,19 +30,20 @@
 			.map((id) => document.getElementById(id))
 			.filter((el): el is HTMLElement => Boolean(el));
 
+		// Buttery continuous wheel scrolling: lenis smooths the wheel with a
+		// heavy lerp; sections snap to view via the settle-on-idle glide below.
 		lenis = new Lenis({
-			smoothWheel: false,
+			smoothWheel: true,
+			lerp: 0.1,
 			syncTouch: false
 		});
 
 		let isTransitioning = false;
 		let transitionSeq = 0;
 		let unlockTimer: ReturnType<typeof setTimeout> | null = null;
-		let wheelAccum = 0;
-		let wheelResetTimer: ReturnType<typeof setTimeout> | null = null;
-		let lastWheelTime = 0;
 
-		const glideEasing = (t: number) => 1 - Math.pow(1 - t, 4);
+		// Zero-velocity-in, zero-velocity-out: the settle glide never lurches.
+		const glideEasing = (t: number) => t * t * (3 - 2 * t);
 
 		function markInView(idx: number) {
 			elements.forEach((el, i) => {
@@ -77,6 +78,17 @@
 			scrollProgress = Math.max(0, Math.min(1, window.scrollY / maxScroll));
 		}
 
+		// Snap to whichever section owns the viewport, from wherever we are.
+		// Shared by the scroll-idle debounce and the glide unlock path so a
+		// snap is always guaranteed — even after a user interrupts a glide.
+		const settleNow = () => {
+			const idx = detectVisibleIndex();
+			const target = elements[idx];
+			if (target && Math.abs(target.getBoundingClientRect().top) > 4) {
+				goToIndex(idx);
+			}
+		};
+
 		function goToIndex(targetIdx: number, immediate = false) {
 			const clamped = Math.max(0, Math.min(elements.length - 1, targetIdx));
 			const targetEl = elements[clamped];
@@ -101,22 +113,23 @@
 			}
 
 			isTransitioning = true;
-			wheelAccum = 0;
 			if (unlockTimer) clearTimeout(unlockTimer);
 
 			const isTouchViewport = window.innerWidth < 768;
-			const duration = isTouchViewport ? 0.88 : 1.1;
+			// Distance-scaled duration: tiny settle hops are quick, long nav
+			// jumps glide. No fixed 1.1s crawl for a 20px correction.
+			const dist = Math.abs(targetEl.getBoundingClientRect().top);
+			const duration = Math.min(0.25 + dist / 2600, isTouchViewport ? 0.85 : 1.0);
 
 			lenis.scrollTo(targetEl, {
 				duration,
 				easing: glideEasing,
-				lock: true,
 				force: true,
 				onComplete: () => {
 					if (seq !== transitionSeq) return;
 					isTransitioning = false;
-					wheelAccum = 0;
 					syncFromViewport();
+					settleNow();
 				}
 			});
 
@@ -124,8 +137,8 @@
 				() => {
 					if (seq !== transitionSeq) return;
 					isTransitioning = false;
-					wheelAccum = 0;
 					syncFromViewport();
+					settleNow();
 				},
 				Math.round(duration * 1000) + 90
 			);
@@ -140,7 +153,8 @@
 			}
 		});
 
-		// Snap-settle on native scrollbar drag release too.
+		// Snap-settle on idle: 280ms after the last scroll event (wheel momentum
+		// keeps resetting this), glide to the nearest section.
 		let scrollSettleTimer: ReturnType<typeof setTimeout> | null = null;
 		const onNativeScroll = () => {
 			if (isTransitioning) return;
@@ -148,12 +162,8 @@
 			if (scrollSettleTimer) clearTimeout(scrollSettleTimer);
 			scrollSettleTimer = setTimeout(() => {
 				if (isTransitioning) return;
-				const idx = detectVisibleIndex();
-				const target = elements[idx];
-				if (target && Math.abs(target.getBoundingClientRect().top) > 4) {
-					goToIndex(idx);
-				}
-			}, 180);
+				settleNow();
+			}, 280);
 		};
 		window.addEventListener('scroll', onNativeScroll, { passive: true });
 
@@ -161,37 +171,6 @@
 			lenis?.raf(time);
 			raf = requestAnimationFrame(tick);
 		});
-
-		// Hijack vertical wheel events across all viewports for silky one-room glides.
-		const onWheel = (e: WheelEvent) => {
-			if ((e.target as HTMLElement)?.closest('[data-lenis-prevent]')) return;
-			if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-
-			e.preventDefault();
-			const now = performance.now();
-
-			if (isTransitioning) return;
-
-			if (now - lastWheelTime > 160) wheelAccum = 0;
-			lastWheelTime = now;
-			wheelAccum += e.deltaY;
-
-			if (wheelResetTimer) clearTimeout(wheelResetTimer);
-			wheelResetTimer = setTimeout(() => {
-				wheelAccum = 0;
-			}, 180);
-
-			if (Math.abs(wheelAccum) >= 34) {
-				const dir = wheelAccum > 0 ? 1 : -1;
-				wheelAccum = 0;
-				const current = detectVisibleIndex();
-				const next = current + dir;
-				if (next >= 0 && next < elements.length) {
-					goToIndex(next);
-				}
-			}
-		};
-		window.addEventListener('wheel', onWheel, { passive: false });
 
 		// Hijack vertical touch swipes on mobile & tablet while preserving horizontal
 		// swipes inside Discography coverflow / Media horizontal canvas / 3D bust.
@@ -317,10 +296,8 @@
 		return () => {
 			cancelAnimationFrame(raf);
 			if (unlockTimer) clearTimeout(unlockTimer);
-			if (wheelResetTimer) clearTimeout(wheelResetTimer);
 			if (scrollSettleTimer) clearTimeout(scrollSettleTimer);
 			window.removeEventListener('scroll', onNativeScroll);
-			window.removeEventListener('wheel', onWheel);
 			window.removeEventListener('touchstart', onTouchStart);
 			window.removeEventListener('touchmove', onTouchMove);
 			window.removeEventListener('touchend', onTouchEnd);
