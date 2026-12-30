@@ -1,14 +1,17 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import SiteNav from '$lib/components/SiteNav.svelte';
-	import HeroRun from '$lib/components/HeroRun.svelte';
-	import Singles from '$lib/components/Singles.svelte';
-	import Videos from '$lib/components/Videos.svelte';
-	import Mission from '$lib/components/Mission.svelte';
-	import Contact from '$lib/components/Contact.svelte';
-	import SiteFooter from '$lib/components/SiteFooter.svelte';
-	import PlayerBar from '$lib/components/PlayerBar.svelte';
+	import SiteNav from '$lib/variants/a/SiteNav.svelte';
+	import HeroRun from '$lib/variants/a/HeroRun.svelte';
+	import Singles from '$lib/variants/a/Singles.svelte';
+	import Videos from '$lib/variants/a/Videos.svelte';
+	import Mission from '$lib/variants/a/Mission.svelte';
+	import Contact from '$lib/variants/a/Contact.svelte';
+	import SiteFooter from '$lib/variants/a/SiteFooter.svelte';
+	import PlayerBar from '$lib/variants/a/PlayerBar.svelte';
 	import { heroRun } from '$lib/data/site';
+	import { pageTheme } from '$lib/page-theme';
+	import VariantSwitch from '$lib/VariantSwitch.svelte';
+	import '$lib/variants/a/a.css';
 
 	let heroIndex = $state(0);
 	let heroPinned = $state(true);
@@ -16,6 +19,8 @@
 	const heroColours = $derived(heroRun[Math.min(heroIndex, heroRun.length - 1)]);
 
 	onMount(() => {
+		const restoreTheme = pageTheme('#0e0d0c');
+
 		// Entrances: each part rises once as it enters the viewport.
 		const io = new IntersectionObserver(
 			(entries) => {
@@ -47,12 +52,21 @@
 		document.addEventListener('click', onClick);
 
 		return () => {
+			restoreTheme();
 			io.disconnect();
 			document.removeEventListener('click', onClick);
 		};
 	});
 </script>
 
+<svelte:head>
+	<link
+		href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;500;900&display=swap"
+		rel="stylesheet"
+	/>
+</svelte:head>
+
+<div class="va">
 <a class="skip" href="#music">Skip to the music</a>
 
 <SiteNav overHero={heroPinned} ink={heroColours.ink} ground={heroColours.ground} />
@@ -67,6 +81,9 @@
 
 <SiteFooter />
 <PlayerBar />
+</div>
+
+<VariantSwitch current="a" />
 
 <style>
 	.skip {
