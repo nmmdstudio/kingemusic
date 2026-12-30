@@ -1,338 +1,175 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import Lenis from 'lenis';
-	import NavBar from '$lib/components/NavBar.svelte';
-	import Hero from '$lib/components/Hero.svelte';
-	import Discography from '$lib/components/Discography.svelte';
-	import MediaMosaic from '$lib/components/MediaMosaic.svelte';
-	import AboutMe from '$lib/components/AboutMe.svelte';
-	import Footer from '$lib/components/Footer.svelte';
+	import { base } from '$app/paths';
+	import { variants } from '$lib/variants';
+	import { catalog } from '$lib/data/site';
+	import { pageTheme } from '$lib/page-theme';
 
-	// Nav pages, in scroll order.
-	const sectionIds = ['home', 'discography', 'media-mosaic', 'aboutme', 'footer'] as const;
-	type SectionId = (typeof sectionIds)[number];
-
-	let activeIndex = $state(0);
-	let scrollProgress = $state(0);
-	let lenis: Lenis | null = null;
-
-	const activeSection = $derived.by(() => {
-		const id = sectionIds[activeIndex] ?? 'home';
-		if (id.startsWith('home')) return 'home';
-		if (id.startsWith('media-')) return 'media';
-		if (id.startsWith('footer')) return 'footer';
-		return id;
-	});
-
-	onMount(() => {
-		const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-		const elements = sectionIds
-			.map((id) => document.getElementById(id))
-			.filter((el): el is HTMLElement => Boolean(el));
-
-		// Buttery continuous wheel scrolling: lenis smooths the wheel with a
-		// heavy lerp; sections snap to view via the settle-on-idle glide below.
-		lenis = new Lenis({
-			smoothWheel: true,
-			lerp: 0.1,
-			syncTouch: false
-		});
-
-		let isTransitioning = false;
-		let transitionSeq = 0;
-		let unlockTimer: ReturnType<typeof setTimeout> | null = null;
-
-		// Zero-velocity-in, zero-velocity-out: the settle glide never lurches.
-		const glideEasing = (t: number) => t * t * (3 - 2 * t);
-
-		function markInView(idx: number) {
-			elements.forEach((el, i) => {
-				if (i === idx) el.classList.add('in-view');
-				else el.classList.remove('in-view');
-			});
-		}
-
-		function detectVisibleIndex(): number {
-			const viewportMid = window.innerHeight * 0.5;
-			let bestIdx = 0;
-			let bestDist = Infinity;
-			for (let i = 0; i < elements.length; i++) {
-				const rect = elements[i].getBoundingClientRect();
-				const center = rect.top + rect.height * 0.5;
-				const dist = Math.abs(center - viewportMid);
-				if (dist < bestDist) {
-					bestDist = dist;
-					bestIdx = i;
-				}
-			}
-			return bestIdx;
-		}
-
-		function syncFromViewport() {
-			const idx = detectVisibleIndex();
-			if (idx !== activeIndex) {
-				activeIndex = idx;
-				markInView(idx);
-			}
-			const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-			scrollProgress = Math.max(0, Math.min(1, window.scrollY / maxScroll));
-		}
-
-		// Snap to whichever section owns the viewport, from wherever we are.
-		// Shared by the scroll-idle debounce and the glide unlock path so a
-		// snap is always guaranteed — even after a user interrupts a glide.
-		const settleNow = () => {
-			const idx = detectVisibleIndex();
-			const target = elements[idx];
-			if (target && Math.abs(target.getBoundingClientRect().top) > 4) {
-				goToIndex(idx);
-			}
-		};
-
-		function goToIndex(targetIdx: number, immediate = false) {
-			const clamped = Math.max(0, Math.min(elements.length - 1, targetIdx));
-			const targetEl = elements[clamped];
-			if (!targetEl || !lenis) return;
-
-			const seq = ++transitionSeq;
-			activeIndex = clamped;
-			markInView(clamped);
-
-			if (immediate || reducedMotion) {
-				isTransitioning = true;
-				if (unlockTimer) clearTimeout(unlockTimer);
-				window.scrollTo({ top: targetEl.offsetTop, behavior: 'instant' });
-				lenis.scrollTo(targetEl, { immediate: true, force: true });
-				scrollProgress = clamped / Math.max(1, elements.length - 1);
-				requestAnimationFrame(() => {
-					requestAnimationFrame(() => {
-						if (seq === transitionSeq) isTransitioning = false;
-					});
-				});
-				return;
-			}
-
-			isTransitioning = true;
-			if (unlockTimer) clearTimeout(unlockTimer);
-
-			const isTouchViewport = window.innerWidth < 768;
-			// Distance-scaled duration: tiny settle hops are quick, long nav
-			// jumps glide. No fixed 1.1s crawl for a 20px correction.
-			const dist = Math.abs(targetEl.getBoundingClientRect().top);
-			const duration = Math.min(0.25 + dist / 2600, isTouchViewport ? 0.85 : 1.0);
-
-			lenis.scrollTo(targetEl, {
-				duration,
-				easing: glideEasing,
-				force: true,
-				onComplete: () => {
-					if (seq !== transitionSeq) return;
-					isTransitioning = false;
-					syncFromViewport();
-					settleNow();
-				}
-			});
-
-			unlockTimer = setTimeout(
-				() => {
-					if (seq !== transitionSeq) return;
-					isTransitioning = false;
-					syncFromViewport();
-					settleNow();
-				},
-				Math.round(duration * 1000) + 90
-			);
-		}
-
-		lenis.on('scroll', (e: { progress?: number }) => {
-			if (typeof e.progress === 'number' && !Number.isNaN(e.progress)) {
-				scrollProgress = Math.max(0, Math.min(1, e.progress));
-			}
-			if (!isTransitioning) {
-				syncFromViewport();
-			}
-		});
-
-		// Snap-settle on idle: 280ms after the last scroll event (wheel momentum
-		// keeps resetting this), glide to the nearest section.
-		let scrollSettleTimer: ReturnType<typeof setTimeout> | null = null;
-		const onNativeScroll = () => {
-			if (isTransitioning) return;
-			syncFromViewport();
-			if (scrollSettleTimer) clearTimeout(scrollSettleTimer);
-			scrollSettleTimer = setTimeout(() => {
-				if (isTransitioning) return;
-				settleNow();
-			}, 280);
-		};
-		window.addEventListener('scroll', onNativeScroll, { passive: true });
-
-		let raf = requestAnimationFrame(function tick(time: number) {
-			lenis?.raf(time);
-			raf = requestAnimationFrame(tick);
-		});
-
-		// Hijack vertical touch swipes on mobile & tablet while preserving horizontal
-		// swipes inside Discography coverflow / Media horizontal canvas / 3D bust.
-		let touchStartX = 0;
-		let touchStartY = 0;
-		let touchAxis: 'x' | 'y' | null = null;
-		let touchBlocked = false;
-		let touchSwiped = false;
-
-		const onTouchStart = (e: TouchEvent) => {
-			const target = e.target as HTMLElement | null;
-			touchBlocked = Boolean(target?.closest('[data-lenis-prevent], [role="slider"]'));
-			touchAxis = null;
-			touchSwiped = false;
-			touchStartX = e.touches[0]?.clientX ?? 0;
-			touchStartY = e.touches[0]?.clientY ?? 0;
-		};
-
-		const onTouchMove = (e: TouchEvent) => {
-			if (touchBlocked) return;
-			const cx = e.touches[0]?.clientX ?? touchStartX;
-			const cy = e.touches[0]?.clientY ?? touchStartY;
-			const dx = cx - touchStartX;
-			const dy = cy - touchStartY;
-
-			if (!touchAxis && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
-				const inHorizontalZone = Boolean(
-					(e.target as HTMLElement | null)?.closest('[data-horizontal-scroll]')
-				);
-				// Require clear vertical intent inside horizontal scrollers.
-				const verticalRatio = inHorizontalZone ? 1.35 : 1.05;
-				touchAxis = Math.abs(dy) > Math.abs(dx) * verticalRatio ? 'y' : 'x';
-			}
-
-			if (touchAxis === 'y') {
-				e.preventDefault();
-				if (!isTransitioning && !touchSwiped && Math.abs(dy) >= 44) {
-					touchSwiped = true;
-					const next = detectVisibleIndex() + (dy < 0 ? 1 : -1);
-					if (next >= 0 && next < elements.length) {
-						goToIndex(next);
-					}
-				}
-			}
-		};
-
-		const onTouchEnd = (e: TouchEvent) => {
-			if (touchBlocked || touchSwiped || isTransitioning) return;
-			if (touchAxis === 'x') return;
-			const cy = e.changedTouches[0]?.clientY ?? touchStartY;
-			const cx = e.changedTouches[0]?.clientX ?? touchStartX;
-			const dy = cy - touchStartY;
-			const dx = cx - touchStartX;
-			if (Math.abs(dy) >= 36 && Math.abs(dy) > Math.abs(dx) * 1.15) {
-				const next = detectVisibleIndex() + (dy < 0 ? 1 : -1);
-				if (next >= 0 && next < elements.length) {
-					goToIndex(next);
-				}
-			}
-		};
-
-		window.addEventListener('touchstart', onTouchStart, { passive: true });
-		window.addEventListener('touchmove', onTouchMove, { passive: false });
-		window.addEventListener('touchend', onTouchEnd, { passive: true });
-
-		// Keyboard vertical navigation.
-		const onKeydown = (e: KeyboardEvent) => {
-			if (document.querySelector('[data-modal-open="true"]')) return;
-			const tag = (e.target as HTMLElement)?.tagName;
-			if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-			if (e.key === 'ArrowDown' || e.key === 'PageDown') {
-				e.preventDefault();
-				if (!isTransitioning) goToIndex(detectVisibleIndex() + 1);
-			} else if (e.key === 'ArrowUp' || e.key === 'PageUp') {
-				e.preventDefault();
-				if (!isTransitioning) goToIndex(detectVisibleIndex() - 1);
-			} else if (e.key === 'Home') {
-				e.preventDefault();
-				goToIndex(0);
-			} else if (e.key === 'End') {
-				e.preventDefault();
-				goToIndex(elements.length - 1);
-			}
-		};
-		window.addEventListener('keydown', onKeydown);
-
-		const onResize = () => {
-			const el = elements[activeIndex];
-			if (el && lenis) {
-				window.scrollTo({ top: el.offsetTop, behavior: 'instant' });
-				lenis.scrollTo(el, { immediate: true, force: true });
-			}
-		};
-		window.addEventListener('resize', onResize);
-
-		const onClick = (e: MouseEvent) => {
-			const anchor = (e.target as HTMLElement).closest('a[href^="#"]');
-			if (!anchor) return;
-			const targetId = anchor.getAttribute('href')!.slice(1) as SectionId;
-			const idx = sectionIds.indexOf(targetId);
-			if (idx < 0) return;
-			e.preventDefault();
-			goToIndex(idx);
-		};
-		document.addEventListener('click', onClick);
-
-		const requested = new URLSearchParams(location.search).get('section') as SectionId | null;
-		const hashTarget = location.hash ? (location.hash.slice(1) as SectionId) : null;
-		const reqIdx = requested
-			? sectionIds.indexOf(requested)
-			: hashTarget
-				? sectionIds.indexOf(hashTarget)
-				: -1;
-
-		if (reqIdx >= 0) {
-			goToIndex(reqIdx, true);
-		} else {
-			const initialIdx = detectVisibleIndex();
-			activeIndex = initialIdx;
-			markInView(initialIdx);
-		}
-
-		return () => {
-			cancelAnimationFrame(raf);
-			if (unlockTimer) clearTimeout(unlockTimer);
-			if (scrollSettleTimer) clearTimeout(scrollSettleTimer);
-			window.removeEventListener('scroll', onNativeScroll);
-			window.removeEventListener('touchstart', onTouchStart);
-			window.removeEventListener('touchmove', onTouchMove);
-			window.removeEventListener('touchend', onTouchEnd);
-			window.removeEventListener('keydown', onKeydown);
-			window.removeEventListener('resize', onResize);
-			document.removeEventListener('click', onClick);
-			lenis?.destroy();
-			lenis = null;
-		};
-	});
+	onMount(() => pageTheme('#0b0b0b'));
 </script>
 
-<div data-component="PageShell" class="page-wrapper w-full overflow-x-clip bg-[#0f0f10]">
-	<!-- Hairline top scroll progress rail -->
-	<div
-		class="scroll-progress-rail pointer-events-none fixed inset-x-0 top-0 z-[130] h-[0.125rem] bg-white/[0.06]"
-		aria-hidden="true"
-	>
-		<div
-			class="scroll-progress-bar h-full origin-left bg-white/80 will-change-transform"
-			style="transform: scaleX({scrollProgress});"
-		></div>
-	</div>
+<!-- The index: every direction for the site side by side, the original from
+     main included. Each one is a complete site with the same real content. -->
+<main class="index">
+	<header>
+		<p class="who">King E</p>
+		<h1>Seven ways to meet King E</h1>
+		<p class="how">
+			The original site from main, then six new directions built on the same real content: all
+			{catalog.length} singles, his videos, his story and how to book him. Open one, then flip between
+			them with the tab on the right edge of the page.
+		</p>
+	</header>
 
-	<NavBar {activeSection} />
+	<ul>
+		{#each variants as v (v.id)}
+			<li>
+				<a href="{base}/{v.path}/" data-sveltekit-reload>
+					<span class="shot">
+						<img
+							src="{base}/images/variants/{v.id}.jpg"
+							alt="Screenshot of {v.name}"
+							width="1200"
+							height="750"
+							loading={v.id === 'original' || v.id === 'a' ? 'eager' : 'lazy'}
+						/>
+					</span>
+					<span class="meta">
+						<span class="letter">{v.id === 'original' ? 'main' : v.letter}</span>
+						<span class="text">
+							<span class="name">{v.name}</span>
+							<span class="line">{v.line}</span>
+						</span>
+					</span>
+				</a>
+			</li>
+		{/each}
+	</ul>
+</main>
 
-	<main class="page-sections w-full">
-		<section id="home" class="page-section-home navItem section-frame in-view">
-			<Hero />
-		</section>
-		<section id="discography" class="page-section-discography navItem section-frame">
-			<Discography active={activeSection === 'discography'} />
-		</section>
-		<section id="media-mosaic" class="page-section-media navItem section-frame"><MediaMosaic /></section>
-		<section id="aboutme" class="page-section-aboutme navItem section-frame"><AboutMe /></section>
-		<section id="footer" class="page-section-footer navItem section-frame"><Footer /></section>
-	</main>
-</div>
+<style>
+	.index {
+		min-height: 100svh;
+		padding: clamp(2rem, 6vw, 5rem) clamp(1rem, 4vw, 3.5rem) 5rem;
+		background-color: #0b0b0b;
+		color: #ededeb;
+		color-scheme: dark;
+		font-family:
+			ui-sans-serif,
+			system-ui,
+			-apple-system,
+			'Helvetica Neue',
+			Arial,
+			sans-serif;
+		font-size: 1.0625rem;
+		line-height: 1.5;
+	}
+
+	header {
+		max-width: 46rem;
+	}
+
+	.who {
+		margin: 0;
+		font-weight: 600;
+	}
+
+	h1 {
+		margin: 0.5rem 0 0;
+		font-size: clamp(2.25rem, 6vw, 4.5rem);
+		font-weight: 700;
+		letter-spacing: -0.035em;
+		line-height: 1;
+		text-wrap: balance;
+	}
+
+	.how {
+		margin: 1.25rem 0 0;
+		max-width: 38rem;
+		color: #a3a3a0;
+		text-wrap: pretty;
+	}
+
+	ul {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 25rem), 1fr));
+		gap: clamp(2rem, 3.5vw, 3rem) clamp(1rem, 2.5vw, 2rem);
+		margin: clamp(2.5rem, 6vw, 4.5rem) 0 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	a {
+		display: block;
+		color: inherit;
+		text-decoration: none;
+	}
+
+	.shot {
+		display: block;
+		aspect-ratio: 16 / 10;
+		overflow: hidden;
+		background-color: #1a1a1a;
+	}
+
+	.shot img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		object-position: top;
+		transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+	}
+
+	a:hover .shot img,
+	a:focus-visible .shot img {
+		transform: scale(1.035);
+	}
+
+	.meta {
+		display: grid;
+		grid-template-columns: 3.25rem minmax(0, 1fr);
+		gap: 0.875rem;
+		margin-top: 1rem;
+	}
+
+	.letter {
+		display: grid;
+		place-items: center;
+		height: 3.25rem;
+		background-color: #ededeb;
+		color: #0b0b0b;
+		font-size: 1.375rem;
+		font-weight: 700;
+		letter-spacing: -0.02em;
+	}
+
+	li:first-child .letter {
+		background-color: #2a2a2a;
+		color: #ededeb;
+		font-size: 0.8125rem;
+		letter-spacing: 0;
+	}
+
+	.name {
+		display: block;
+		font-size: 1.375rem;
+		font-weight: 700;
+		letter-spacing: -0.02em;
+		line-height: 1.2;
+	}
+
+	a:hover .name,
+	a:focus-visible .name {
+		text-decoration: underline;
+		text-decoration-thickness: 0.09375rem;
+		text-underline-offset: 0.2em;
+	}
+
+	.line {
+		display: block;
+		margin-top: 0.25rem;
+		color: #a3a3a0;
+		text-wrap: pretty;
+	}
+</style>
