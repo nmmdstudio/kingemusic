@@ -47,55 +47,138 @@ function piece(g: THREE.BufferGeometry, joint: number, kind: number) {
 	return flat;
 }
 
-/** One person, 1.72 m tall, standing at the origin and facing +z. */
-function person() {
+/**
+ * One person, 1.72 m tall, standing at the origin and facing +z. `fine` is the
+ * version for people near a camera: the same figure with rounder limbs.
+ */
+function person(fine: boolean) {
 	const parts: THREE.BufferGeometry[] = [];
+	const round = (few: number, many: number) => (fine ? many : few);
 	for (const side of [1, -1]) {
 		const x = side * 0.095;
 		parts.push(
-			piece(new THREE.CylinderGeometry(0.088, 0.07, 0.86, 6, 1, true).translate(x, 0.45, 0), BODY, LEGS),
-			piece(new THREE.BoxGeometry(0.11, 0.075, 0.25).translate(x, 0.037, 0.045), BODY, SHOES)
+			piece(
+				new THREE.CylinderGeometry(0.09, 0.068, 0.86, round(6, 14), 1, true).translate(x, 0.45, 0),
+				BODY,
+				LEGS
+			),
+			piece(
+				fine
+					? new THREE.CapsuleGeometry(0.056, 0.14, 4, 12)
+							.rotateX(Math.PI / 2)
+							.scale(1, 0.72, 1)
+							.translate(x, 0.042, 0.05)
+					: new THREE.BoxGeometry(0.11, 0.075, 0.25).translate(x, 0.037, 0.045),
+				BODY,
+				SHOES
+			)
 		);
 		const sx = side * SHOULDER_X;
 		const joint = side > 0 ? ARM_A : ARM_B;
 		parts.push(
-			piece(new THREE.CylinderGeometry(0.052, 0.045, 0.3, 5, 1, true).translate(sx, SHOULDER_Y - 0.14, 0), joint, CLOTH),
-			piece(new THREE.CylinderGeometry(0.043, 0.036, 0.28, 5, 1, true).translate(sx, SHOULDER_Y - 0.43, 0), joint, SKIN),
-			piece(new THREE.SphereGeometry(0.05, 5, 4).translate(sx, SHOULDER_Y - 0.6, 0), joint, SKIN)
+			piece(
+				fine
+					? new THREE.CapsuleGeometry(0.052, 0.24, 4, 12).translate(sx, SHOULDER_Y - 0.14, 0)
+					: new THREE.CylinderGeometry(0.052, 0.045, 0.3, 5, 1, true).translate(
+							sx,
+							SHOULDER_Y - 0.14,
+							0
+						),
+				joint,
+				CLOTH
+			),
+			piece(
+				new THREE.CylinderGeometry(0.043, 0.036, 0.28, round(5, 12), 1, true).translate(
+					sx,
+					SHOULDER_Y - 0.43,
+					0
+				),
+				joint,
+				SKIN
+			),
+			piece(
+				new THREE.SphereGeometry(0.05, round(5, 12), round(4, 8))
+					.scale(0.8, 1.1, 1)
+					.translate(sx, SHOULDER_Y - 0.6, 0),
+				joint,
+				SKIN
+			)
 		);
 		if (side > 0) {
 			parts.push(
-				piece(new THREE.CylinderGeometry(0.046, 0.046, 0.04, 5, 1, true).translate(sx, SHOULDER_Y - 0.52, 0), joint, BAND)
+				piece(
+					new THREE.CylinderGeometry(0.046, 0.046, 0.04, round(5, 12), 1, true).translate(
+						sx,
+						SHOULDER_Y - 0.52,
+						0
+					),
+					joint,
+					BAND
+				)
 			);
 		} else {
 			parts.push(
-				piece(new THREE.BoxGeometry(0.08, 0.15, 0.014).translate(sx, SHOULDER_Y - 0.69, 0.03), joint, PHONE)
+				piece(
+					new THREE.BoxGeometry(0.08, 0.15, 0.014).translate(sx, SHOULDER_Y - 0.69, 0.03),
+					joint,
+					PHONE
+				)
 			);
 		}
 	}
 	parts.push(
-		piece(new THREE.CylinderGeometry(0.205, 0.165, 0.56, 8, 1).scale(1, 1, 0.6).translate(0, 1.14, 0), BODY, CLOTH),
 		piece(
-			new THREE.SphereGeometry(0.205, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.34, 0.6).translate(0, 1.42, 0),
+			new THREE.CylinderGeometry(0.205, 0.165, 0.56, round(8, 20), 1)
+				.scale(1, 1, 0.6)
+				.translate(0, 1.14, 0),
 			BODY,
 			CLOTH
 		),
-		piece(new THREE.CylinderGeometry(0.05, 0.056, 0.12, 6, 1, true).translate(0, 1.5, 0), BODY, SKIN),
-		piece(new THREE.SphereGeometry(0.115, 8, 6).scale(0.94, 1.1, 1).translate(0, 1.625, 0), HEAD, SKIN),
 		piece(
-			new THREE.SphereGeometry(0.124, 8, 4, 0, Math.PI * 2, 0, Math.PI * 0.56).scale(0.96, 1.08, 1.02).translate(0, 1.64, -0.014),
+			new THREE.SphereGeometry(0.205, round(8, 20), round(3, 6), 0, Math.PI * 2, 0, Math.PI / 2)
+				.scale(1, 0.34, 0.6)
+				.translate(0, 1.42, 0),
+			BODY,
+			CLOTH
+		),
+		piece(
+			new THREE.CylinderGeometry(0.05, 0.056, 0.12, round(6, 12), 1, true).translate(0, 1.5, 0),
+			BODY,
+			SKIN
+		),
+		piece(
+			new THREE.SphereGeometry(0.115, round(8, 20), round(6, 14))
+				.scale(0.94, 1.1, 1)
+				.translate(0, 1.625, 0),
+			HEAD,
+			SKIN
+		),
+		piece(
+			new THREE.SphereGeometry(0.124, round(8, 20), round(4, 8), 0, Math.PI * 2, 0, Math.PI * 0.56)
+				.scale(0.96, 1.08, 1.02)
+				.translate(0, 1.64, -0.014),
 			HEAD,
 			HAIR
 		)
 	);
+	if (fine) {
+		// seen from this close, a pair of hips keeps the legs from looking like stilts
+		parts.push(
+			piece(
+				new THREE.SphereGeometry(0.17, 16, 8).scale(1, 0.62, 0.62).translate(0, 0.9, 0),
+				BODY,
+				LEGS
+			)
+		);
+	}
 	const merged = mergeGeometries(parts)!;
 	parts.forEach((g) => g.dispose());
 	return merged;
 }
 
 const TINTS = [
-	0x101114, 0x15161b, 0x1b1c22, 0x0d0d10, 0x23242b, 0xf0eee8, 0xe7e2d6, 0xc7352b, 0xf2c531, 0x2f6fb5,
-	0x1f7a3d, 0xe85d9a, 0x7a4fd1, 0xef7d1a, 0x2bb3a3, 0x8a8f99
+	0x101114, 0x15161b, 0x1b1c22, 0x0d0d10, 0x23242b, 0xf0eee8, 0xe7e2d6, 0xc7352b, 0xf2c531,
+	0x2f6fb5, 0x1f7a3d, 0xe85d9a, 0x7a4fd1, 0xef7d1a, 0x2bb3a3, 0x8a8f99
 ];
 const SKINS = [0x8d5a3a, 0xa9744f, 0x6f4429, 0xc08a62, 0x7a4b2e, 0x9c6a45, 0x5e3a24];
 
@@ -107,10 +190,11 @@ export function createCrowd(
 	spots: Float32Array,
 	towards: THREE.Vector3,
 	random: () => number,
-	uniforms: CrowdUniforms
+	uniforms: CrowdUniforms,
+	fine = false
 ) {
 	const count = spots.length / 2;
-	const geometry = person();
+	const geometry = person(fine);
 	const seed = new Float32Array(count * 4);
 	const tint = new Float32Array(count * 3);
 	const skin = new Float32Array(count * 3);
@@ -227,10 +311,7 @@ export function createCrowd(
 				}`
 			);
 		shader.fragmentShader = shader.fragmentShader
-			.replace(
-				'#include <common>',
-				'#include <common>\nvarying vec3 vTone;\nvarying vec3 vGlow;'
-			)
+			.replace('#include <common>', '#include <common>\nvarying vec3 vTone;\nvarying vec3 vGlow;')
 			.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vTone;')
 			.replace(
 				'#include <emissivemap_fragment>',

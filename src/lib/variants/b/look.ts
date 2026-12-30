@@ -937,7 +937,9 @@ export function createFinish(
 	renderer: THREE.WebGLRenderer,
 	scene: THREE.Scene,
 	camera: THREE.Camera,
-	light: boolean
+	light: boolean,
+	/** How soft the foot of the picture goes, 0 to 1. */
+	blur = light ? 0.6 : 1
 ): Finish {
 	const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
 	const composer = new EffectComposer(renderer, target);
@@ -946,7 +948,7 @@ export function createFinish(
 	const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.5, 0.5, 1);
 	composer.addPass(bloom);
 	const lens = new ShaderPass(FinishShader);
-	lens.uniforms.uBlur.value = light ? 0.6 : 1;
+	lens.uniforms.uBlur.value = blur;
 	composer.addPass(lens);
 	composer.addPass(new OutputPass());
 	return {

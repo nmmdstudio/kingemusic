@@ -61,7 +61,7 @@
 
 	<main>
 		<div class="intro">
-			<h1>King E, seven ways.</h1>
+			<h1>King E, eight ways.</h1>
 			<p class="how">
 				Every site here carries the same things: all {catalog.length} singles, {videos.length} videos,
 				his story and how to book him. What changes is the idea. Open one, use the tab on the right

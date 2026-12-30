@@ -2,7 +2,7 @@
 
 The official site for **King E**, an artist from Bengaluru on E Clan Records, built by Nammade Studio with [SvelteKit](https://kit.svelte.dev) (Svelte 5), [Tailwind CSS v4](https://tailwindcss.com), [three.js](https://threejs.org) and [Bun](https://bun.sh).
 
-The site is currently seven directions side by side, so one can be chosen. The home page (`/`) is a gallery of all of them, and every page has a small tab on its right edge for flipping between them.
+The site is currently eight directions side by side, so one can be chosen. The home page (`/`) is a gallery of all of them, and every page has a small tab on its right edge for flipping between them.
 
 | Route | Direction | What it is |
 | --- | --- | --- |
@@ -13,8 +13,9 @@ The site is currently seven directions side by side, so one can be chosen. The h
 | `/variant-d/` | The King E Record | A broadsheet on newsprint. The latest single is the lead story, the listings play, the editorial is his mission. |
 | `/variant-e/` | King E OS | A desktop. Music, videos, photos and his story are apps in windows you can drag, resize and maximise. |
 | `/variant-f/` | King E FM | A radio. The dial is a calendar of his releases; tune it and the picture takes its colours from the cover on air. |
+| `/variant-g/` | Live in Bengaluru | A concert in 3D. A drawn King E performs on an open-air stage at night with a DJ behind him, and a crowd of a few thousand jumps on the beat of whichever single is playing. The beat is read from the song itself; the lights take their colour from its cover; the side screens show photographs from his real shows. Five cameras, cut by hand or automatically on the beat, and a button that makes the crowd cheer. |
 
-All seven share one set of real content (`src/lib/data/`) and one audio player (`src/lib/player.svelte.ts`), so only one song plays at a time and a new release shows up everywhere.
+All eight share one set of real content (`src/lib/data/`) and one audio player (`src/lib/player.svelte.ts`), so only one song plays at a time and a new release shows up everywhere.
 
 ## Choosing one
 
@@ -23,7 +24,7 @@ Each direction is self-contained: a route in `src/routes/<name>/` and, where it 
 1. Move the chosen `+page.svelte` to `src/routes/+page.svelte` and remove its `<VariantSwitch />`.
 2. Delete the other route folders and their folders under `src/lib/variants/`.
 3. Delete `src/lib/variants.ts`, `src/lib/VariantSwitch.svelte` and `static/images/variants/`.
-4. If the original goes, also delete `static/original/`, remove `lenis` from `package.json` and the `@theme` block at the top of `src/app.css`. If neither it nor the Koramangala drive stays, `three` can go too. If the drive goes, also delete `static/variant-b/` and `scripts/sync-city.mjs`.
+4. If the original goes, also delete `static/original/`, remove `lenis` from `package.json` and the `@theme` block at the top of `src/app.css`. `three` can go only if the original, the Koramangala drive and the concert all go. The concert borrows its sky, textures and finishing pass from `src/lib/variants/b/`, so keep `look.ts` and `models.ts` from there if G is the one that stays. If the drive goes, also delete `static/variant-b/` and `scripts/sync-city.mjs`.
 
 ## Developing
 

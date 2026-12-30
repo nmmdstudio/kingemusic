@@ -442,7 +442,7 @@ export function createWorld(
 	renderer.toneMapping = THREE.NeutralToneMapping;
 	const shadows = !options.light;
 	renderer.shadowMap.enabled = shadows;
-	renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+	renderer.shadowMap.type = THREE.PCFShadowMap;
 	const sharpest = renderer.capabilities.getMaxAnisotropy();
 
 	const scene = new THREE.Scene();
