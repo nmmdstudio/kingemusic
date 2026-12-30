@@ -81,9 +81,9 @@
 
 	.name {
 		font-family: var(--display);
-		font-size: min(41vw, 40rem);
+		font-size: min(22vw, 18rem);
 		font-weight: 400;
-		line-height: 0.86;
+		line-height: 0.9;
 		text-transform: uppercase;
 		white-space: nowrap;
 	}
@@ -123,9 +123,9 @@
 		display: inline-block;
 		color: var(--field-yellow);
 		font-family: var(--display);
-		font-size: var(--step-head);
+		font-size: clamp(1.75rem, 1.1rem + 2.2vw, 3.25rem);
 		font-weight: 400;
-		line-height: 1.04;
+		line-height: 1.16;
 		text-transform: uppercase;
 		text-decoration: none;
 		transition: transform 0.3s var(--ease-out);

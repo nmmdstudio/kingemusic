@@ -1,4 +1,4 @@
-// Every direction for the site: the original from main plus six new ones.
+// Every direction for the site: the original from main plus seven new ones.
 // `/` lists them all; delete the ones that lose.
 export const variants = [
 	{
@@ -56,6 +56,14 @@ export const variants = [
 		name: 'King E FM',
 		line: 'A radio whose dial is a calendar. Tune through three years of releases by the day each one came out.',
 		tryIt: 'Drag the dial, or use the arrow keys.'
+	},
+	{
+		id: 'g',
+		path: 'variant-g',
+		letter: 'G',
+		name: 'Live in Bengaluru',
+		line: 'A concert in 3D. King E on a festival stage at night, a few thousand people jumping to the beat of whichever single is playing, and five cameras to watch it from.',
+		tryIt: 'Start the show, then press Make some noise.'
 	}
 ] as const;
 

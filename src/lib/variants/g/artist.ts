@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { Pulse } from './beat';
+import { assemble, createPoser, loadFigure, PAINT, type Figure, type Look } from '../figures';
 
 // The people on the stage: King E out front with the microphone, and a DJ
-// behind the decks. Each is a jointed figure moved by hand-written motion,
-// driven by the beat that is playing.
+// behind the decks.
 
 type Keep = <T extends { dispose(): void }>(x: T) => T;
 
@@ -14,285 +14,447 @@ export type Performer = {
 	update(time: number, dt: number, pulse: Pulse, cheer: number): void;
 };
 
-type Outfit = {
-	skin: number;
-	jacket: number;
-	tee: number;
-	legs: number;
-	shoes: number;
-	hair: number;
-	cap: boolean;
-	beard: boolean;
-	chains: boolean;
-};
+// Both are Quaternius's modular characters (CC0; see static/models/README.md),
+// the full versions of the ones in the crowd, dressed for the part and moved
+// bone by bone to the beat that is playing.
 
-const KING: Outfit = {
-	skin: 0x8a583a,
-	jacket: 0x14151a,
-	tee: 0x0b0b0d,
-	legs: 0x101116,
-	shoes: 0xf2f1ec,
-	hair: 0x0a0908,
-	cap: false,
-	beard: true,
-	chains: true
-};
-const DJ: Outfit = {
-	skin: 0x744a30,
-	jacket: 0xf1efe8,
-	tee: 0xf1efe8,
-	legs: 0x1a1b20,
-	shoes: 0x15161a,
-	hair: 0x0a0908,
-	cap: true,
-	beard: false,
-	chains: false
-};
+export type Stars = { king: Figure; kingLegs: Figure; dj: Figure };
 
-function figure(keep: Keep, outfit: Outfit) {
-	const mat = (colour: number, roughness = 0.8, metalness = 0) =>
-		keep(new THREE.MeshStandardMaterial({ color: colour, roughness, metalness }));
-	const skin = mat(outfit.skin, 0.62);
-	const jacket = mat(outfit.jacket, 0.55);
-	const tee = mat(outfit.tee, 0.9);
-	const legsMat = mat(outfit.legs, 0.85);
-	const shoes = mat(outfit.shoes, 0.6);
-	const hair = mat(outfit.hair, 0.9);
-	const silver = mat(0xdfe3e8, 0.25, 1);
-	const black = mat(0x0b0b0d, 0.5);
+/** The two characters on stage. Each gets a skeleton of its own. */
+export async function loadStars(base: string): Promise<Stars> {
+	const file = (name: string) => loadFigure(`${base}/models/people/${name}.glb`);
+	const [king, kingLegs, dj] = await Promise.all([file('hoodie'), file('casual'), file('casual')]);
+	return { king, kingLegs, dj };
+}
 
-	const mesh = (geometry: THREE.BufferGeometry, material: THREE.Material, parent: THREE.Object3D) => {
+const ease = THREE.MathUtils.lerp;
+type Turn = [number, number, number];
+const blend = (a: Turn, b: Turn, t: number): Turn => [
+	ease(a[0], b[0], t),
+	ease(a[1], b[1], t),
+	ease(a[2], b[2], t)
+];
+
+/** A character made ready for the stage: one skinned mesh, its bones, and somewhere to hang things. */
+function cast(
+	keep: Keep,
+	figure: Figure,
+	parts: Parameters<typeof assemble>[0],
+	look: Look,
+	options: { beard?: number } = {}
+) {
+	const { rig } = figure;
+	const geometry = keep(assemble(parts, look));
+	// where a bone sat when the mesh was bound to it
+	const bound = (bone: string) => {
+		const i = rig.names.indexOf(bone);
+		return new THREE.Vector3().applyMatrix4(rig.inverses[i].clone().invert());
+	};
+	// the face: every corner of bare skin on the head
+	const face = new THREE.Box3();
+	{
+		const at = geometry.getAttribute('position');
+		const paint = geometry.getAttribute('paint');
+		const size = parts[0].position.length / 3;
+		const v = new THREE.Vector3();
+		for (let i = 0; i < size; i++)
+			if (paint.getX(i) === PAINT.skin) face.expandByPoint(v.fromBufferAttribute(at, i));
+		if (options.beard !== undefined) {
+			// a beard, painted on: the jaw, the chin and the lip
+			const colour = geometry.getAttribute('color');
+			const tint = new THREE.Color(options.beard);
+			// the chin is level with the bone the head turns on
+			const chin = bound('Head').y;
+			const tall = face.max.y - chin;
+			const deep = face.max.z - face.min.z;
+			for (let i = 0; i < size; i++) {
+				if (paint.getX(i) !== PAINT.skin) continue;
+				v.fromBufferAttribute(at, i);
+				const up = (v.y - chin) / tall;
+				const forward = (v.z - face.min.z) / deep;
+				// the line of a beard climbs from the chin to the ear
+				if (up > -0.06 && up < 0.2 + (1 - forward) * 0.55 && forward > 0.45) {
+					colour.setXYZ(i, tint.r, tint.g, tint.b);
+				}
+			}
+		}
+	}
+	const material = keep(
+		new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0 })
+	);
+	const group = new THREE.Group();
+	const body = new THREE.Group();
+	group.add(body);
+	body.add(rig.root);
+	const mesh = new THREE.SkinnedMesh(geometry, material);
+	mesh.castShadow = true;
+	mesh.frustumCulled = false;
+	body.add(mesh);
+	body.updateMatrixWorld(true);
+	mesh.bind(new THREE.Skeleton(rig.bones, rig.inverses), new THREE.Matrix4());
+	const poser = createPoser(rig);
+	/** A place to put things given where they sit on the mesh as bound: they then move with the bone. */
+	const hold = (bone: string) => {
+		const i = rig.names.indexOf(bone);
+		const holder = new THREE.Group();
+		holder.matrixAutoUpdate = false;
+		holder.matrix.copy(rig.inverses[i]);
+		rig.bones[i].add(holder);
+		return holder;
+	};
+	const thing = (geometry: THREE.BufferGeometry, material: THREE.Material, on: THREE.Object3D) => {
 		const m = new THREE.Mesh(keep(geometry), material);
-		parent.add(m);
+		m.castShadow = true;
+		on.add(m);
 		return m;
 	};
-	const joint = (parent: THREE.Object3D, x: number, y: number, z: number) => {
-		const j = new THREE.Group();
-		j.position.set(x, y, z);
-		parent.add(j);
-		return j;
+	/** How far forward the mesh comes at this height, near the middle: where a chain would lie. */
+	const front = (x: number, y: number) => {
+		const at = geometry.getAttribute('position');
+		let most = -Infinity;
+		for (let i = 0; i < at.count; i++) {
+			if (Math.abs(at.getY(i) - y) < 0.03 && Math.abs(at.getX(i) - x) < 0.04)
+				most = Math.max(most, at.getZ(i));
+		}
+		return most;
 	};
-	/** A limb segment hanging down from its joint. */
-	const limb = (parent: THREE.Object3D, radius: number, length: number, material: THREE.Material) =>
-		mesh(new THREE.CapsuleGeometry(radius, length - radius * 2, 6, 14).translate(0, -length / 2, 0), material, parent);
+	const fist = (pose: ReturnType<typeof poser.begin>, side: 'L' | 'R', curl: number) => {
+		for (const finger of ['Index', 'Middle', 'Ring', 'Pinky'])
+			for (let k = 1; k <= 3; k++)
+				pose.turn(`${finger}${k}${side}`, 0, 0, side === 'R' ? curl : -curl);
+	};
+	// where the joints of each arm are when he stands at rest
+	poser.begin();
+	poser.apply();
+	const joints = (side: 'L' | 'R') =>
+		[`UpperArm${side}`, `LowerArm${side}`, `Wrist${side}`].map((bone) =>
+			poser.where(bone, new THREE.Vector3())
+		);
+	const arms = { L: joints('L'), R: joints('R') };
+	/**
+	 * The turns that put a hand somewhere. `at` is where the wrist should be,
+	 * in his own space as he stands at rest; `pole` is the way the elbow
+	 * should point; `aim` is the way something held in the fist should point.
+	 */
+	const reach = (side: 'L' | 'R', at: THREE.Vector3, pole: THREE.Vector3, aim: THREE.Vector3) => {
+		const [shoulder, elbow, wrist] = arms[side];
+		const upperRest = elbow.clone().sub(shoulder);
+		const lowerRest = wrist.clone().sub(elbow);
+		const a = upperRest.length();
+		const b = lowerRest.length();
+		upperRest.normalize();
+		lowerRest.normalize();
+		const to = at.clone().sub(shoulder);
+		const far = THREE.MathUtils.clamp(to.length(), Math.abs(a - b) + 0.01, a + b - 0.005);
+		to.normalize();
+		const cos = (a * a + far * far - b * b) / (2 * a * far);
+		const out = pole.clone().addScaledVector(to, -pole.dot(to)).normalize();
+		const bend = shoulder
+			.clone()
+			.addScaledVector(to, a * cos)
+			.addScaledVector(out, a * Math.sqrt(Math.max(0, 1 - cos * cos)));
+		const hand = shoulder.clone().addScaledVector(to, far);
+		const upper = new THREE.Quaternion().setFromUnitVectors(
+			upperRest,
+			bend.clone().sub(shoulder).normalize()
+		);
+		// each turn is made on top of the one above it
+		const fore = new THREE.Quaternion()
+			.setFromUnitVectors(
+				lowerRest.clone().applyQuaternion(upper),
+				hand.clone().sub(bend).normalize()
+			)
+			.multiply(upper);
+		const lower = upper.clone().invert().multiply(fore);
+		const held = new THREE.Vector3(0, 0, 1).applyQuaternion(fore);
+		const grip = new THREE.Quaternion()
+			.setFromUnitVectors(held, aim.clone().normalize())
+			.multiply(fore);
+		return { upper, lower, wrist: fore.clone().invert().multiply(grip) };
+	};
+	const headAt = new THREE.Vector3();
+	return {
+		group,
+		body,
+		poser,
+		bound,
+		face,
+		hold,
+		thing,
+		front,
+		fist,
+		reach,
+		height: figure.height,
+		head(target: THREE.Vector3) {
+			poser.where('Head', headAt);
+			headAt.y += 0.1;
+			return target.copy(body.localToWorld(headAt));
+		}
+	};
+}
 
-	const root = new THREE.Group();
-	const hips = joint(root, 0, 0.94, 0);
-	mesh(new THREE.CapsuleGeometry(0.115, 0.14, 6, 14).rotateZ(Math.PI / 2), legsMat, hips);
+const metal = (keep: Keep, colour: number, roughness = 0.3) =>
+	keep(new THREE.MeshStandardMaterial({ color: colour, roughness, metalness: 0.4 }));
 
-	const legs = [1, -1].map((side) => {
-		const thigh = joint(hips, side * 0.105, -0.02, 0);
-		limb(thigh, 0.092, 0.46, legsMat);
-		const shin = joint(thigh, 0, -0.44, 0);
-		limb(shin, 0.074, 0.46, legsMat);
-		const foot = mesh(new THREE.CapsuleGeometry(0.058, 0.17, 6, 12).rotateX(Math.PI / 2), shoes, shin);
-		foot.position.set(0, -0.455, 0.06);
-		foot.scale.set(1, 0.8, 1);
-		const sole = mesh(new THREE.BoxGeometry(0.115, 0.03, 0.29), black, shin);
-		sole.position.set(0, -0.495, 0.06);
-		return { thigh, shin };
-	});
+/** King E: out front with the microphone. */
+export function createKing(
+	keep: Keep,
+	stars: Stars,
+	stage: { y: number; z: number; reach: number }
+): Performer {
+	const { king, kingLegs } = stars;
+	const c = cast(
+		keep,
+		king,
+		[king.parts.head, king.parts.body, kingLegs.parts.legs, king.parts.feet],
+		{ skin: 0x8f5c3c, hair: 0x0b0908, top: 0xe9e3d4, bottom: 0x14161c, shoes: 0xf4f2ec },
+		{ beard: 0x0d0a09 }
+	);
+	const black = keep(new THREE.MeshStandardMaterial({ color: 0x0b0b0d, roughness: 0.5 }));
+	const silver = metal(keep, 0xdfe4ea, 0.28);
+	const gold = keep(
+		new THREE.MeshStandardMaterial({
+			color: 0xf2bd3c,
+			roughness: 0.25,
+			metalness: 0.5,
+			emissive: 0x6b4208
+		})
+	);
 
-	const spine = joint(hips, 0, 0.04, 0);
-	const chest = mesh(new THREE.CapsuleGeometry(0.2, 0.3, 8, 18), jacket, spine);
-	chest.position.y = 0.31;
-	chest.scale.set(1.04, 1, 0.68);
-	// the jacket hangs open over the tee
-	const front = mesh(new THREE.CapsuleGeometry(0.105, 0.34, 6, 12), tee, spine);
-	front.position.set(0, 0.3, 0.075);
-	front.scale.set(1, 1, 0.62);
-	const hem = mesh(new THREE.CylinderGeometry(0.215, 0.225, 0.16, 18, 1, true), jacket, spine);
-	hem.position.y = 0.06;
-	hem.scale.set(1, 1, 0.7);
-	if (outfit.chains) {
-		for (const [radius, drop] of [
-			[0.085, 0.47],
-			[0.115, 0.43]
+	// two chains over the hoodie, the longer with a pendant
+	{
+		const chest = c.hold('Chest');
+		const collar = c.bound('Neck').y - 0.015;
+		for (const [wide, drop, thick] of [
+			[0.085, 0.11, 0.0075],
+			[0.105, 0.2, 0.0095]
 		]) {
-			const chain = mesh(new THREE.TorusGeometry(radius, 0.0075, 8, 40), silver, spine);
-			chain.position.set(0, drop, 0.105);
-			chain.rotation.x = 1.2;
-			chain.scale.set(1, 1.5, 1);
+			const points: THREE.Vector3[] = [];
+			for (let i = 0; i <= 16; i++) {
+				const a = (i / 16 - 0.5) * Math.PI;
+				const x = Math.sin(a) * wide;
+				const y = collar - Math.cos(a) * drop;
+				points.push(new THREE.Vector3(x, y, c.front(x, y) + thick));
+			}
+			c.thing(
+				new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 40, thick, 8),
+				gold,
+				chest
+			);
+			if (drop > 0.15) {
+				const y = collar - drop - 0.03;
+				const pendant = c.thing(new THREE.OctahedronGeometry(0.03), gold, chest);
+				pendant.scale.set(0.85, 1.2, 0.35);
+				pendant.position.set(0, y, c.front(0, y) + 0.012);
+			}
 		}
 	}
 
-	const neck = joint(spine, 0, 0.6, 0);
-	mesh(new THREE.CylinderGeometry(0.052, 0.062, 0.1, 14).translate(0, 0.03, 0), skin, neck);
-	const head = joint(neck, 0, 0.07, 0);
-	const skull = mesh(new THREE.SphereGeometry(0.118, 24, 18), skin, head);
-	skull.position.y = 0.105;
-	skull.scale.set(0.93, 1.1, 1);
-	const top = mesh(
-		new THREE.SphereGeometry(0.125, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
-		hair,
-		head
-	);
-	top.position.set(0, 0.118, -0.012);
-	top.scale.set(0.95, 1.12, 1.03);
-	if (outfit.cap) {
-		const brim = mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.012, 20, 1, false, -1.1, 2.2), black, head);
-		brim.position.set(0, 0.16, 0.1);
-		top.material = black;
-	} else {
-		// short at the sides, swept up on top
-		const quiff = mesh(new THREE.SphereGeometry(0.085, 18, 12), hair, head);
-		quiff.position.set(0, 0.215, 0.025);
-		quiff.scale.set(1.05, 0.6, 1.25);
-	}
-	if (outfit.beard) {
-		const beard = mesh(
-			new THREE.SphereGeometry(0.121, 24, 12, 0, Math.PI * 2, Math.PI * 0.56, Math.PI * 0.44),
-			hair,
-			head
+	// a wireless handheld in the right fist: tapered body, wire-mesh head
+	{
+		const hand = c.hold('WristR');
+		const mic = new THREE.Group();
+		c.thing(new THREE.CylinderGeometry(0.019, 0.015, 0.2, 20).translate(0, -0.04, 0), black, mic);
+		c.thing(
+			new THREE.CylinderGeometry(0.0155, 0.0155, 0.014, 20).translate(0, -0.135, 0),
+			gold,
+			mic
 		);
-		beard.position.set(0, 0.1, 0.012);
-		beard.scale.set(0.96, 1.16, 1.04);
+		const grille = c.thing(new THREE.SphereGeometry(0.034, 24, 16), silver, mic);
+		grille.position.y = 0.082;
+		grille.scale.y = 1.1;
+		c.thing(new THREE.CylinderGeometry(0.0345, 0.022, 0.03, 24).translate(0, 0.06, 0), silver, mic);
+		// as the mesh is bound the arm is out sideways, palm down: the fist
+		// closes round something that points forwards
+		const wrist = c.bound('WristR');
+		const knuckle = c.bound('Middle1R');
+		mic.position.copy(wrist).lerp(knuckle, 0.9);
+		mic.position.y -= 0.03;
+		mic.rotation.x = Math.PI / 2;
+		hand.add(mic);
 	}
-	for (const side of [1, -1]) {
-		const eye = mesh(new THREE.SphereGeometry(0.013, 10, 8), black, head);
-		eye.position.set(side * 0.042, 0.125, 0.108);
-		const brow = mesh(new THREE.BoxGeometry(0.045, 0.009, 0.01), hair, head);
-		brow.position.set(side * 0.043, 0.152, 0.11);
-		brow.rotation.z = side * -0.12;
-		const ear = mesh(new THREE.SphereGeometry(0.024, 10, 8), skin, head);
-		ear.position.set(side * 0.108, 0.105, 0);
-		ear.scale.set(0.5, 1, 0.8);
-	}
-	const nose = mesh(new THREE.ConeGeometry(0.017, 0.045, 8), skin, head);
-	nose.position.set(0, 0.095, 0.122);
-	nose.rotation.x = -0.25;
 
-	// arms: [0] is on his left (+x), [1] on his right (-x) and holds the mic
-	const arms = [1, -1].map((side) => {
-		const shoulder = joint(spine, side * 0.245, 0.5, 0);
-		mesh(new THREE.SphereGeometry(0.078, 14, 10), jacket, shoulder);
-		limb(shoulder, 0.062, 0.31, jacket);
-		const elbow = joint(shoulder, 0, -0.29, 0);
-		limb(elbow, 0.052, 0.28, jacket);
-		const hand = mesh(new THREE.SphereGeometry(0.047, 14, 10), skin, elbow);
-		hand.position.y = -0.3;
-		hand.scale.set(0.85, 1.15, 1);
-		return { shoulder, elbow };
-	});
+	c.body.scale.setScalar(1.86 / c.height);
+	c.group.position.set(0, stage.y, stage.z);
 
-	return { root, hips, legs, spine, neck, head, arms, black, silver, mesh };
-}
+	// three places for the microphone: at his chest between songs, at his
+	// mouth, and held out over the front row
+	const lips = new THREE.Vector3(0, c.bound('Head').y + 0.05, c.face.max.z - 0.045);
+	const elbowOut = new THREE.Vector3(-0.75, -1, 0.15);
+	const low = c.reach(
+		'R',
+		new THREE.Vector3(-0.17, lips.y - 0.42, 0.25),
+		elbowOut,
+		new THREE.Vector3(0.25, 1, 0.2)
+	);
+	const mouth = (() => {
+		const hand = lips.clone().add(new THREE.Vector3(-0.075, -0.085, 0.125));
+		return c.reach('R', hand, elbowOut, lips.clone().sub(hand));
+	})();
+	const out = c.reach(
+		'R',
+		new THREE.Vector3(-0.12, lips.y - 0.1, 0.7),
+		elbowOut,
+		new THREE.Vector3(0, 0.35, 1)
+	);
+	const turn = new THREE.Quaternion();
 
-const ease = (current: number, target: number, rate: number) => current + (target - current) * rate;
-
-/** King E. He works the stage from side to side with the microphone at his mouth. */
-export function createKing(keep: Keep, stage: { y: number; z: number; reach: number }): Performer {
-	const f = figure(keep, KING);
-	const mic = new THREE.Group();
-	f.mesh(new THREE.CylinderGeometry(0.017, 0.014, 0.17, 12).translate(0, -0.02, 0), f.black, mic);
-	const grille = f.mesh(new THREE.SphereGeometry(0.036, 14, 10), f.silver, mic);
-	grille.position.y = 0.085;
-	// held in the right fist, head towards the mouth
-	mic.position.set(0, -0.3, 0.02);
-	mic.rotation.x = Math.PI * 0.52;
-	f.arms[1].elbow.add(mic);
-
-	const group = new THREE.Group();
-	group.add(f.root);
-	f.root.scale.setScalar(1.12);
-	group.position.set(0, stage.y, stage.z);
-	const where = new THREE.Vector3();
-
-	// what the free arm does, a phrase at a time
-	const moves = [
-		{ shoulderX: -0.75, elbowX: -1.45, pump: 0.75 }, // chopping the bar out
-		{ shoulderX: -2.55, elbowX: -0.25, pump: 0.3 }, // hand in the air
-		{ shoulderX: -1.45, elbowX: -0.2, pump: 0.18 } // pointing at the crowd
+	// what the free arm does, a phrase at a time: shoulder, elbow, and how hard it hits the beat
+	const moves: { upper: Turn; lower: Turn; pump: number }[] = [
+		{ upper: [-0.75, 0.25, 0.25], lower: [-1.45, 0, 0], pump: 0.75 }, // chopping the bar out
+		{ upper: [-0.3, 0, 2.5], lower: [-0.3, 0, 0], pump: 0.3 }, // hand in the air
+		{ upper: [-1.45, 0.1, 0.1], lower: [-0.2, 0, 0], pump: 0.2 }, // pointing at the crowd
+		{ upper: [-0.5, 0, 1.15], lower: [-0.4, 0, 0.5], pump: 0.5 } // arm wide, waving them in
 	];
-	const pose = { shoulderX: -0.2, elbowX: -0.35, pump: 0, mic: 0, stride: 0 };
+	const rest: Turn = [-0.12, 0, 0.1];
+	let upper: Turn = [...rest];
+	let lower: Turn = [-0.3, 0, 0];
+	let pump = 0;
+	let mic = 0; // 1 with the microphone at his mouth
+	let offer = 0; // 1 holding it out to the crowd
+	let stride = 0;
+	let walked = 0;
+	let before = 0;
 
 	return {
-		group,
-		head: (target) => f.head.getWorldPosition(target),
+		group: c.group,
+		head: c.head,
 		update(time, dt, pulse, cheer) {
 			const rate = Math.min(1, dt * 5);
 			const live = pulse.live ? 1 : 0;
 			const beat = pulse.beat * live;
 			const fire = Math.min(1, pulse.energy + cheer * 0.5);
 			const move = cheer > 0.5 ? moves[1] : moves[Math.floor(pulse.count / 8) % moves.length];
-			pose.shoulderX = ease(pose.shoulderX, live ? move.shoulderX : -0.12, rate);
-			pose.elbowX = ease(pose.elbowX, live ? move.elbowX : -0.3, rate);
-			pose.pump = ease(pose.pump, live ? move.pump : 0, rate);
-			pose.mic = ease(pose.mic, live, rate);
-			pose.stride = ease(pose.stride, live, Math.min(1, dt * 1.2));
+			upper = blend(upper, live ? move.upper : rest, rate);
+			lower = blend(lower, live ? move.lower : [-0.3, 0, 0], rate);
+			pump = ease(pump, live ? move.pump : 0, rate);
+			mic = ease(mic, live, rate);
+			offer = ease(offer, cheer > 0.5 ? 1 : 0, Math.min(1, dt * 7));
+			stride = ease(stride, live, Math.min(1, dt * 1.2));
 
-			// he walks the front of the stage, and turns to whoever he is walking towards
-			const x = Math.sin(time * 0.19) * stage.reach * pose.stride;
-			const heading = Math.cos(time * 0.19) * 0.45 * pose.stride;
-			group.position.set(x, stage.y, stage.z + Math.sin(time * 0.13) * 0.9 * pose.stride);
-			group.rotation.y = heading;
+			// he walks the front of the stage, and turns towards wherever he is going
+			const x = Math.sin(time * 0.19) * stage.reach * stride;
+			const heading = Math.cos(time * 0.19) * 0.8 * stride;
+			c.group.position.set(x, stage.y, stage.z + Math.sin(time * 0.13) * 0.9 * stride);
+			c.group.rotation.y = heading;
+			// a step for every 0.75 m covered
+			walked += Math.abs(x - before);
+			before = x;
+			const going = Math.min(1, Math.abs(Math.cos(time * 0.19)) * 1.4) * stride;
+			const step = Math.sin((walked / 0.75) * Math.PI);
 
+			const pose = c.poser.begin();
 			// knees give on every beat
-			const dip = 0.1 + beat * (0.16 + 0.14 * fire);
-			for (const [i, leg] of f.legs.entries()) {
-				const step = Math.sin(time * 2.2 + i * Math.PI) * 0.16 * pose.stride;
-				leg.thigh.rotation.x = -dip + step;
-				leg.shin.rotation.x = dip * 2 + Math.max(0, -step) * 0.8;
+			const dip = 0.12 + beat * (0.2 + 0.16 * fire);
+			for (const [side, way] of [
+				['L', 1],
+				['R', -1]
+			] as const) {
+				const swing = step * way * 0.34 * going;
+				const lifted = Math.max(0, -swing) * 1.5;
+				pose.turn(`UpperLeg${side}`, -dip * 0.5 + swing - lifted * 0.4, 0, way * 0.07);
+				pose.turn(`LowerLeg${side}`, dip + lifted, 0, 0);
+				pose.turn(`Foot${side}`, -dip * 0.5 - swing - lifted * 0.6, 0, -way * 0.07);
 			}
-			f.hips.position.y = 0.94 - (1 - Math.cos(dip)) * 0.9;
-			f.spine.rotation.set(
-				0.06 + beat * 0.14,
-				Math.sin(time * 0.6) * 0.22 * live,
-				Math.sin(time * 1.1) * 0.05
+			const look = Math.sin(time * 0.6);
+			pose.turn('Hips', 0, -heading * 0.35, 0);
+			pose.turn(
+				'Abdomen',
+				0.08 + beat * 0.12,
+				look * 0.12 * live - heading * 0.25,
+				Math.sin(time * 1.1) * 0.04
 			);
-			f.neck.rotation.set(-0.04 + beat * 0.2, Math.sin(time * 0.6 + 0.6) * 0.2, 0);
+			pose.turn('Chest', 0.04, look * 0.1 * live - heading * 0.2, 0);
+			pose.turn('Neck', beat * 0.08, 0, 0);
+			pose.turn('Head', -0.06 + beat * 0.16, Math.sin(time * 0.6 + 0.6) * 0.22 - heading * 0.2, 0);
 
-			// right arm: the mic comes up to the mouth and stays there
-			const [left, right] = f.arms;
-			right.shoulder.rotation.set(
-				ease(-0.12, -0.95, pose.mic) - beat * 0.05,
-				0,
-				ease(0.1, 0.52, pose.mic)
-			);
-			right.elbow.rotation.set(ease(-0.3, -2.05, pose.mic), 0, 0);
+			// right arm: the mic comes up to the mouth and stays there, and is
+			// held out to the crowd when they are asked for noise
+			for (const [bone, part] of [
+				['UpperArmR', 'upper'],
+				['LowerArmR', 'lower'],
+				['WristR', 'wrist']
+			] as const) {
+				turn.copy(low[part]).slerp(mouth[part], mic).slerp(out[part], offer);
+				pose.spin(bone, turn);
+			}
+			c.fist(pose, 'R', 1.15);
+			pose.turn('Thumb1R', 0, 0.5, 0.3);
+
 			// left arm: the phrase's gesture, punched on the beat
-			left.shoulder.rotation.set(pose.shoulderX - beat * pose.pump * 0.6, 0, -0.16 - pose.pump * 0.1);
-			left.elbow.rotation.set(pose.elbowX + beat * pose.pump * 0.7, 0, 0);
+			const hit = beat * pump;
+			pose.turn('ShoulderL', 0, 0, upper[2] > 1 ? 0.25 : 0);
+			pose.turn(
+				'UpperArmL',
+				upper[0] - hit * 0.5,
+				upper[1],
+				upper[2] + (upper[2] > 1 ? -hit * 0.3 : 0)
+			);
+			pose.turn('LowerArmL', lower[0] + hit * 0.7, lower[1], lower[2]);
+			c.fist(pose, 'L', 0.3);
+			c.poser.apply();
 		}
 	};
 }
 
 /** The DJ, behind the decks at the back of the stage. */
-export function createDj(keep: Keep, at: THREE.Vector3): Performer {
-	const f = figure(keep, DJ);
-	// headphones
-	const band = f.mesh(new THREE.TorusGeometry(0.125, 0.012, 8, 24, Math.PI), f.black, f.head);
-	band.position.y = 0.12;
-	for (const side of [1, -1]) {
-		const cup = f.mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 14).rotateZ(Math.PI / 2), f.black, f.head);
-		cup.position.set(side * 0.118, 0.105, 0);
+export function createDj(keep: Keep, stars: Stars, at: THREE.Vector3): Performer {
+	const { dj } = stars;
+	const c = cast(keep, dj, [dj.parts.head, dj.parts.body, dj.parts.legs, dj.parts.feet], {
+		skin: 0x744a30,
+		hair: 0x0a0908,
+		top: 0xefece4,
+		bottom: 0x1a1b20,
+		shoes: 0x15161a
+	});
+	const black = keep(new THREE.MeshStandardMaterial({ color: 0x0b0b0d, roughness: 0.5 }));
+	// headphones, sized to his head
+	{
+		const head = c.hold('Head');
+		const mid = c.face.getCenter(new THREE.Vector3());
+		const half = (c.face.max.x - c.face.min.x) / 2;
+		const top = c.height - mid.y;
+		const band = c.thing(new THREE.TorusGeometry(1, 0.085, 10, 32, Math.PI), black, head);
+		band.scale.set(half + 0.012, top + 0.02, half + 0.012);
+		band.position.set(0, mid.y + 0.01, mid.z - 0.03);
+		for (const side of [1, -1]) {
+			const cup = c.thing(
+				new THREE.CylinderGeometry(0.05, 0.05, 0.04, 24).rotateZ(Math.PI / 2),
+				black,
+				head
+			);
+			cup.position.set(side * (half + 0.012), mid.y + 0.01, mid.z - 0.03);
+		}
 	}
-	const group = new THREE.Group();
-	group.add(f.root);
-	group.position.copy(at);
+	c.body.scale.setScalar(1.78 / c.height);
+	c.group.position.copy(at);
 	let raised = 0;
 	return {
-		group,
-		head: (target) => f.head.getWorldPosition(target),
+		group: c.group,
+		head: c.head,
 		update(time, dt, pulse, cheer) {
 			const live = pulse.live ? 1 : 0;
 			const beat = pulse.beat * live;
 			const want = live && (Math.floor(pulse.count / 16) % 2 === 1 || cheer > 0.5) ? 1 : 0;
 			raised = ease(raised, want, Math.min(1, dt * 4));
-			const dip = 0.06 + beat * 0.14;
-			for (const leg of f.legs) {
-				leg.thigh.rotation.x = -dip;
-				leg.shin.rotation.x = dip * 2;
+			const pose = c.poser.begin();
+			const dip = 0.08 + beat * 0.18;
+			for (const side of ['L', 'R']) {
+				pose.turn(`UpperLeg${side}`, -dip * 0.5, 0, 0);
+				pose.turn(`LowerLeg${side}`, dip, 0, 0);
+				pose.turn(`Foot${side}`, -dip * 0.5, 0, 0);
 			}
-			f.hips.position.y = 0.94 - (1 - Math.cos(dip)) * 0.9;
-			f.spine.rotation.set(0.2 + beat * 0.1, Math.sin(time * 0.5) * 0.12, 0);
-			f.neck.rotation.set(0.12 + beat * 0.26, 0, 0);
-			const [left, right] = f.arms;
+			pose.turn('Abdomen', 0.14 + beat * 0.08, Math.sin(time * 0.5) * 0.1, 0);
+			pose.turn('Chest', 0.08, 0, 0);
+			pose.turn('Head', 0.1 + beat * 0.26, 0, 0);
 			// one hand stays on the mixer, the other goes up with the room
-			right.shoulder.rotation.set(-0.85, 0, 0.12);
-			right.elbow.rotation.set(-0.75 + Math.sin(time * 3) * 0.06, 0, 0);
-			left.shoulder.rotation.set(ease(-0.85, -2.7 - beat * 0.2, raised), 0, -0.14);
-			left.elbow.rotation.set(ease(-0.75, -0.15, raised), 0, 0);
+			pose.turn('UpperArmR', -0.7, 0.1, -0.12);
+			pose.turn('LowerArmR', -0.85 + Math.sin(time * 3) * 0.06, 0, 0);
+			const up: Turn = blend([-0.7, -0.1, 0.12], [-0.3, 0, 2.55 + beat * 0.2], raised);
+			pose.turn('ShoulderL', 0, 0, 0.25 * raised);
+			pose.turn('UpperArmL', ...up);
+			pose.turn('LowerArmL', ease(-0.85, -0.2, raised), 0, 0);
+			c.poser.apply();
 		}
 	};
 }

@@ -61,7 +61,7 @@
 
 	<main>
 		<div class="intro">
-			<h1>King E, seven ways.</h1>
+			<h1>King E, eight ways.</h1>
 			<p class="how">
 				Every site here carries the same things: all {catalog.length} singles, {videos.length} videos,
 				his story and how to book him. What changes is the idea. Open one, use the tab on the right
@@ -308,6 +308,23 @@
 		line-height: 1;
 	}
 
+	/* a card left alone on the last row takes the whole row */
+	.grid li:last-child:nth-child(3n + 1) {
+		grid-column: 1 / -1;
+	}
+
+	.grid li:last-child:nth-child(3n + 1) .card {
+		display: grid;
+		grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+		align-items: center;
+		gap: clamp(1.25rem, 4vw, 4rem);
+	}
+
+	.grid li:last-child:nth-child(3n + 1) .meta {
+		max-width: 32rem;
+		margin-top: 0;
+	}
+
 	.baseline .card {
 		display: grid;
 		grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
@@ -348,6 +365,23 @@
 		.grid {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
+
+		.grid li:last-child:nth-child(3n + 1) {
+			grid-column: auto;
+		}
+
+		.grid li:last-child:nth-child(3n + 1) .card {
+			display: block;
+		}
+
+		.grid li:last-child:nth-child(3n + 1) .meta {
+			max-width: none;
+			margin-top: 1.125rem;
+		}
+
+		.grid li:last-child:nth-child(odd) {
+			grid-column: 1 / -1;
+		}
 	}
 
 	@media (max-width: 48rem) {
@@ -363,6 +397,10 @@
 	@media (max-width: 40rem) {
 		.grid {
 			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.grid li:last-child:nth-child(odd) {
+			grid-column: auto;
 		}
 
 		.bar p {

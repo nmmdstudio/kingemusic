@@ -197,6 +197,7 @@ export function palette(src: string): Promise<[number, number, number][]> {
 export function createStatic() {
 	let context: AudioContext | null = null;
 	let gain: GainNode | null = null;
+	let level = -1;
 	return {
 		start() {
 			if (context) {
@@ -224,12 +225,19 @@ export function createStatic() {
 			}
 		},
 		set(amount: number) {
-			if (context && gain) gain.gain.setTargetAtTime(amount * 0.06, context.currentTime, 0.04);
+			// Called every frame, so only speak to the audio engine when the level
+			// really moves: each call queues a change, and a queue thousands long
+			// makes the whole page stutter.
+			if (!context || !gain || Math.abs(amount - level) < 0.01) return;
+			level = amount;
+			gain.gain.cancelScheduledValues(context.currentTime);
+			gain.gain.setTargetAtTime(amount * 0.06, context.currentTime, 0.04);
 		},
 		stop() {
 			void context?.close();
 			context = null;
 			gain = null;
+			level = -1;
 		}
 	};
 }

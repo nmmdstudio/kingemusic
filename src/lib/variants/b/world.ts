@@ -12,6 +12,7 @@ import {
 	grassTexture,
 	kerbTexture,
 	lapTexture,
+	paintTexture,
 	leafTexture,
 	paverTexture,
 	planar,
@@ -19,7 +20,8 @@ import {
 	skyDome,
 	wind
 } from './look';
-import { autoRickshaw, bush, cloud, createCar, lampPost, palm, treeKinds } from './models';
+import { richer, type Kit } from './kit';
+import { autoRickshaw, bush, cloud, lampPost, palm, treeKinds } from './models';
 
 // King E's city is a real one: a lap of Koramangala, Bengaluru, built from
 // OpenStreetMap (see scripts/sync-city.mjs). Every single is a hoarding beside
@@ -417,6 +419,28 @@ type Footprint = {
 };
 
 // Bengaluru paints its houses: cream, peach, mint, sky, lemon, lilac.
+/** The outline round a set of points, anticlockwise with +x right and +z up. */
+function convexHull(points: number[][]) {
+	const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+	const cross = (o: number[], a: number[], b: number[]) =>
+		(a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+	const lower: number[][] = [];
+	for (const p of sorted) {
+		while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0)
+			lower.pop();
+		lower.push(p);
+	}
+	const upper: number[][] = [];
+	for (const p of sorted.reverse()) {
+		while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0)
+			upper.pop();
+		upper.push(p);
+	}
+	lower.pop();
+	upper.pop();
+	return [...lower, ...upper];
+}
+
 const WALLS = [
 	0xf6eee0, 0xf8dcbd, 0xf5c7b2, 0xdcefcb, 0xcbe3f3, 0xf7e49a, 0xe6c8e2, 0xffffff, 0xeab58c,
 	0xd9dfe4, 0xf4cfd0, 0xc6e2d8, 0xf0dba6, 0xf3ede2, 0xbfd8ee
@@ -430,6 +454,7 @@ export function createWorld(
 	city: CityData,
 	tracks: WorldTrack[],
 	places: WorldPlace[],
+	kit: Kit,
 	options: Options
 ): World {
 	// the picture is antialiased where it is drawn, in the finish (see look.ts)
@@ -442,7 +467,7 @@ export function createWorld(
 	renderer.toneMapping = THREE.NeutralToneMapping;
 	const shadows = !options.light;
 	renderer.shadowMap.enabled = shadows;
-	renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+	renderer.shadowMap.type = THREE.PCFShadowMap;
 	const sharpest = renderer.capabilities.getMaxAnisotropy();
 
 	const scene = new THREE.Scene();
@@ -487,8 +512,117 @@ export function createWorld(
 	};
 	const random = seeded(27);
 	const loader = new THREE.TextureLoader();
+	let gone = false;
+	// Pictures are decoded off the main thread where the browser can do it, so
+	// that a cover arriving never costs the drive a frame.
+	const bitmaps =
+		typeof createImageBitmap === 'function'
+			? new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'flipY' })
+			: null;
+	const picture = (url: string, done: (texture: THREE.Texture) => void) => {
+		const ready = (texture: THREE.Texture) => {
+			if (gone) return texture.dispose();
+			texture.colorSpace = THREE.SRGBColorSpace;
+			keep(texture);
+			done(texture);
+		};
+		if (!bitmaps) return void loader.load(url, ready);
+		bitmaps.load(
+			url,
+			(bitmap) => {
+				const texture = new THREE.Texture(bitmap);
+				texture.needsUpdate = true;
+				ready(texture);
+			},
+			undefined,
+			() => loader.load(url, ready)
+		);
+	};
 	const glow = keep(glowTexture());
 	disposables.push(env);
+	/**
+	 * Many copies of one shape, gathered into patches of the map, so that the
+	 * patches out of sight are never drawn.
+	 */
+	type Copy = {
+		x: number;
+		y?: number;
+		z: number;
+		turn: number;
+		size: number;
+		tall?: number;
+		colour?: number;
+	};
+	type Patch = {
+		mesh: THREE.InstancedMesh;
+		x: number;
+		z: number;
+		r: number;
+		from: number;
+		to: number;
+	};
+	const patches: Patch[] = [];
+	const scatter = (
+		geometry: THREE.BufferGeometry,
+		material: THREE.Material,
+		copies: Copy[],
+		shadow = false,
+		cell = 150,
+		/** Drawn only when the patch is between these distances from the camera. */
+		from = 0,
+		to = 900
+	) => {
+		if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+		const reach = geometry.boundingSphere!.radius + geometry.boundingSphere!.center.length();
+		const groups = new Map<number, Copy[]>();
+		for (const c of copies) {
+			const key = (Math.floor(c.x / cell) + 512) * 1024 + Math.floor(c.z / cell) + 512;
+			const patch = groups.get(key);
+			if (patch) patch.push(c);
+			else groups.set(key, [c]);
+		}
+		const matrix = new THREE.Matrix4();
+		const turn = new THREE.Quaternion();
+		const up = new THREE.Vector3(0, 1, 0);
+		const at = new THREE.Vector3();
+		const size = new THREE.Vector3();
+		const tint = new THREE.Color();
+		const box = new THREE.Box3();
+		for (const patch of groups.values()) {
+			const mesh = new THREE.InstancedMesh(geometry, material, patch.length);
+			box.makeEmpty();
+			let biggest = 0;
+			patch.forEach((c, i) => {
+				at.set(c.x, c.y ?? 0, c.z);
+				box.expandByPoint(at);
+				biggest = Math.max(biggest, c.size, c.tall ?? 0);
+				turn.setFromAxisAngle(up, c.turn);
+				mesh.setMatrixAt(i, matrix.compose(at, turn, size.set(c.size, c.tall ?? c.size, c.size)));
+				if (c.colour !== undefined) mesh.setColorAt(i, tint.setHex(c.colour));
+			});
+			mesh.instanceMatrix.needsUpdate = true;
+			if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+			const sphere = box.getBoundingSphere(new THREE.Sphere());
+			sphere.radius += reach * biggest;
+			mesh.boundingSphere = sphere;
+			mesh.castShadow = shadow;
+			mesh.receiveShadow = true;
+			scene.add(mesh);
+			disposables.push(mesh);
+			// judged from the middle of the square, so that two versions of the
+			// same patch (a detailed one and a plain one) change over together
+			const first = patch[0];
+			patches.push({
+				mesh,
+				x: (Math.floor(first.x / cell) + 0.5) * cell,
+				z: (Math.floor(first.z / cell) + 0.5) * cell,
+				r: cell * 0.71,
+				from,
+				to
+			});
+		}
+	};
+
 	// light that lies on the road has to win against the road's own depth offset
 	const onTheRoad = { polygonOffset: true, polygonOffsetFactor: -12, polygonOffsetUnits: -12 };
 	// lights that only burn after dark, and how bright each is at night
@@ -558,13 +692,114 @@ export function createWorld(
 		return Math.sqrt(best);
 	};
 
+	// ---- the edge of the world. The city is the lap and everything within
+	// reach of it; a ring road runs round the outside, every street that used
+	// to leave the map now ends on it, and beyond it there is a wall and trees.
+	const REACH = 120;
+	const RING_HALF = 4.4;
+	const hull = convexHull(points.filter((_, i) => i % 4 === 0).map((p) => [p.x, p.z]));
+	/** Metres outside the lap's outline: below zero is inside it. */
+	const outside = (x: number, z: number) => {
+		let best = Infinity;
+		let inside = true;
+		for (let i = 0, j = hull.length - 1; i < hull.length; j = i++) {
+			const ax = hull[j][0];
+			const az = hull[j][1];
+			const dx = hull[i][0] - ax;
+			const dz = hull[i][1] - az;
+			if (dx * (z - az) - dz * (x - ax) < 0) inside = false;
+			const t = Math.max(
+				0,
+				Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))
+			);
+			best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
+		}
+		return inside ? -best : best;
+	};
+	/** A closed line a fixed distance outside the lap's outline. */
+	const around = (away: number, every: number) => {
+		const line: number[] = [];
+		const n = hull.length;
+		const push = (x: number, z: number) => {
+			const k = line.length;
+			if (k && Math.hypot(line[k - 2] - x, line[k - 1] - z) < 0.5) return;
+			// long straights are cut up, so that things can be set along them
+			if (k) {
+				const gap = Math.hypot(line[k - 2] - x, line[k - 1] - z);
+				const cuts = Math.floor(gap / every);
+				const fx = line[k - 2];
+				const fz = line[k - 1];
+				for (let c = 1; c <= cuts; c++) {
+					line.push(fx + ((x - fx) * c) / (cuts + 1), fz + ((z - fz) * c) / (cuts + 1));
+				}
+			}
+			line.push(x, z);
+		};
+		for (let i = 0; i < n; i++) {
+			const a = hull[(i - 1 + n) % n];
+			const b = hull[i];
+			const c = hull[(i + 1) % n];
+			// the outline runs anticlockwise seen from above (+x right, +z up), so
+			// outside is to the right of each edge
+			const from = Math.atan2(-(b[0] - a[0]), b[1] - a[1]);
+			let turn = Math.atan2(-(c[0] - b[0]), c[1] - b[1]) - from;
+			while (turn < 0) turn += Math.PI * 2;
+			const steps = Math.max(1, Math.ceil(turn / 0.12));
+			for (let k = 0; k <= steps; k++) {
+				const angle = from + (turn * k) / steps;
+				push(b[0] + Math.cos(angle) * away, b[1] + Math.sin(angle) * away);
+			}
+		}
+		push(line[0], line[1]);
+		return new Float32Array(line);
+	};
+
 	// ---- every mapped street, for drawing and for knowing where the road is
-	type Street = { line: Float32Array; half: number; rank: number };
-	const streets: Street[] = city.roads.map((r) => {
-		const line = new Float32Array(r.length - 2);
-		for (let i = 2; i < r.length; i++) line[i - 2] = r[i] / 10;
-		return { line, half: r[0] / 20, rank: r[1] };
-	});
+	type Street = { line: Float32Array; half: number; rank: number; ring?: boolean };
+	const streets: Street[] = [];
+	for (const r of city.roads) {
+		// a street is kept as far as the ring road, and cut where it meets it
+		let piece: number[] = [];
+		const close = () => {
+			let run = 0;
+			for (let i = 2; i < piece.length; i += 2) {
+				run += Math.hypot(piece[i] - piece[i - 2], piece[i + 1] - piece[i - 1]);
+			}
+			if (run > 8) streets.push({ line: new Float32Array(piece), half: r[0] / 20, rank: r[1] });
+			piece = [];
+		};
+		const meet = (ax: number, az: number, bx: number, bz: number) => {
+			// a is inside and b is not: find the ring between them
+			let lo = 0;
+			let hi = 1;
+			for (let k = 0; k < 14; k++) {
+				const mid = (lo + hi) / 2;
+				if (outside(ax + (bx - ax) * mid, az + (bz - az) * mid) < REACH) lo = mid;
+				else hi = mid;
+			}
+			return [ax + (bx - ax) * lo, az + (bz - az) * lo];
+		};
+		let px = r[2] / 10;
+		let pz = r[3] / 10;
+		let was = outside(px, pz) < REACH;
+		if (was) piece.push(px, pz);
+		for (let i = 4; i < r.length; i += 2) {
+			const x = r[i] / 10;
+			const z = r[i + 1] / 10;
+			const is = outside(x, z) < REACH;
+			if (was && is) piece.push(x, z);
+			else if (was && !is) {
+				piece.push(...meet(px, pz, x, z));
+				close();
+			} else if (!was && is) piece.push(...meet(x, z, px, pz), x, z);
+			px = x;
+			pz = z;
+			was = is;
+		}
+		close();
+	}
+	const ring = around(REACH, 24);
+	streets.push({ line: ring, half: RING_HALF, rank: 1, ring: true });
 	type Stretch = { ax: number; az: number; bx: number; bz: number; half: number };
 	const streetGrid = bucketGrid<Stretch>(40);
 	const addStretch = (ax: number, az: number, bx: number, bz: number, half: number) => {
@@ -652,11 +887,19 @@ export function createWorld(
 	scene.add(ground);
 
 	const rings = (list: number[][], skip: number) =>
-		list.map((g) => {
-			const ring = new Float32Array(g.length - skip);
-			for (let i = skip; i < g.length; i++) ring[i - skip] = g[i] / 10;
-			return ring;
-		});
+		list
+			.map((g) => {
+				const ring = new Float32Array(g.length - skip);
+				for (let i = skip; i < g.length; i++) ring[i - skip] = g[i] / 10;
+				return ring;
+			})
+			// nothing is laid across the ring road
+			.filter((ring) => {
+				for (let i = 0; i < ring.length; i += 2) {
+					if (outside(ring[i], ring[i + 1]) > REACH - RING_HALF - 4) return false;
+				}
+				return true;
+			});
 	const lawns = rings(city.green, 1);
 	const lawn = fillShapes(
 		lawns,
@@ -903,6 +1146,116 @@ export function createWorld(
 		}
 	}
 
+	// ---- road paint. All of it is laid on as geometry, so that lines stay
+	// crisp at any distance and can stop where a junction opens.
+	{
+		const position: number[] = [];
+		const uv: number[] = [];
+		const index: number[] = [];
+		const Y = 0.135;
+		/** A mark centred on (x, z), `long` metres along (dx, dz) and `wide` across. */
+		const mark = (x: number, z: number, dx: number, dz: number, long: number, wide: number) => {
+			const v = position.length / 3;
+			const lx = (dx * long) / 2;
+			const lz = (dz * long) / 2;
+			const wx = (dz * wide) / 2;
+			const wz = (-dx * wide) / 2;
+			position.push(x - lx - wx, Y, z - lz - wz, x - lx + wx, Y, z - lz + wz);
+			position.push(x + lx + wx, Y, z + lz + wz, x + lx - wx, Y, z + lz - wz);
+			uv.push(0, 0, wide, 0, wide, long, 0, long);
+			index.push(v, v + 2, v + 1, v, v + 3, v + 2);
+		};
+		/** A line along the lap between two samples, `away` metres left of its middle. */
+		const along = (i: number, away: number, wide: number) => {
+			const j = (i + 1) % count;
+			const v = position.length / 3;
+			for (const k of [i, j]) {
+				const p = points[k];
+				const n = normals[k];
+				position.push(p.x + n.x * (away + wide / 2), Y, p.z + n.z * (away + wide / 2));
+				position.push(p.x + n.x * (away - wide / 2), Y, p.z + n.z * (away - wide / 2));
+				uv.push(0, (k === i ? i : i + 1) * step, wide, (k === i ? i : i + 1) * step);
+			}
+			index.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
+		};
+
+		// the lap: an edge line down each side, broken wherever a street joins,
+		// with give-way dashes across the gap; and a broken line up the middle
+		const EDGE_LINE = HALF_ROAD - 0.5;
+		for (let side = 0; side < 2; side++) {
+			const sign = side ? -1 : 1;
+			for (let i = 0; i < count; i++) {
+				if (!mouth[side][i] && !mouth[side][(i + 1) % count]) along(i, sign * EDGE_LINE, 0.15);
+				else if (mouth[side][i]) {
+					const p = points[i];
+					const n = normals[i];
+					const t = tangents[i];
+					mark(p.x + n.x * sign * EDGE_LINE, p.z + n.z * sign * EDGE_LINE, t.x, t.z, 0.7, 0.28);
+				}
+			}
+		}
+		const dash = metres(4.5);
+		const period = metres(11);
+		for (let i = 0; i < count; i++) if (i % period < dash) along(i, 0, 0.15);
+
+		// every other street: a broken line down the bigger ones, and a stop
+		// line where each of them comes out onto the lap
+		const STOP = HALF_ROAD + 1.3;
+		for (const s of streets) {
+			let total = 0;
+			for (let i = 2; i < s.line.length; i += 2) {
+				total += Math.hypot(s.line[i] - s.line[i - 2], s.line[i + 1] - s.line[i - 1]);
+			}
+			const lined = s.ring || (s.rank <= 1 && s.half >= 3.2);
+			let run = 0;
+			let last = Infinity;
+			for (let i = 2; i < s.line.length; i += 2) {
+				const ax = s.line[i - 2];
+				const az = s.line[i - 1];
+				const len = Math.hypot(s.line[i] - ax, s.line[i + 1] - az);
+				if (len < 0.01) continue;
+				const dx = (s.line[i] - ax) / len;
+				const dz = (s.line[i + 1] - az) / len;
+				for (let d = 0; d < len; d += 1) {
+					const x = ax + dx * d;
+					const z = az + dz * d;
+					const here = s.ring ? Infinity : toLap(x, z);
+					if (last !== Infinity && here !== Infinity && last > STOP !== here > STOP) {
+						mark(x, z, dx, dz, 0.4, s.half * 2 - 0.9);
+					}
+					last = here;
+					const at = run + d;
+					const clear = s.ring || (at > 9 && at < total - 9);
+					if (lined && clear && here > HALF_ROAD + 7 && Math.floor(at) % 9 === 0) {
+						mark(x + dx * 1.5, z + dz * 1.5, dx, dz, 3, 0.13);
+					}
+				}
+				run += len;
+			}
+		}
+
+		const geometry = keep(new THREE.BufferGeometry());
+		geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+		geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+		geometry.setIndex(index);
+		geometry.computeVertexNormals();
+		const lines = new THREE.Mesh(
+			geometry,
+			keep(
+				new THREE.MeshStandardMaterial({
+					map: sharp(paintTexture(random)),
+					roughness: 0.82,
+					side: THREE.DoubleSide,
+					polygonOffset: true,
+					polygonOffsetFactor: -10,
+					polygonOffsetUnits: -10
+				})
+			)
+		);
+		lines.receiveShadow = true;
+		scene.add(lines);
+	}
+
 	// ---- buildings: the mapped footprints, raised
 	const footprints: Footprint[] = [];
 	const buildingGrid = bucketGrid<Footprint>(24);
@@ -942,10 +1295,26 @@ export function createWorld(
 				maxX = Math.max(maxX, x);
 				minZ = Math.min(minZ, z);
 				maxZ = Math.max(maxZ, z);
-				// nothing stands on the lap itself
+				// nothing stands on the lap itself, or on the ring road, or past it
 				if (toLap(x, z) < HALF_ROAD + 2.2) blocked = true;
+				if (outside(x, z) > REACH - RING_HALF - 5) blocked = true;
 			}
 			if (blocked) continue;
+			// walls are built facing out, which needs every outline wound the same way
+			let area = 0;
+			for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+				area += ring[j] * ring[i + 1] - ring[i] * ring[j + 1];
+			}
+			if (area < 0) {
+				for (let i = 0, j = ring.length - 2; i < j; i += 2, j -= 2) {
+					const x = ring[i];
+					const z = ring[i + 1];
+					ring[i] = ring[j];
+					ring[i + 1] = ring[j + 1];
+					ring[j] = x;
+					ring[j + 1] = z;
+				}
+			}
 			// and every hoarding gets a clear plot
 			const cx = (minX + maxX) / 2;
 			const cz = (minZ + maxZ) / 2;
@@ -1066,7 +1435,9 @@ export function createWorld(
 				const v = chunk.position.length / 3;
 				chunk.position.push(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y1, az);
 				chunk.normal.push(nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz);
-				chunk.uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
+				// Seen from the street, a wall runs from b on the left to a on the
+				// right, so the picture is laid on from b: shop signs read forwards.
+				chunk.uv.push(u1, v0, u0, v0, u0, v1, u1, v1);
 				// a wall is a little darker where it meets the ground
 				for (const k of [foot, foot, 1, 1])
 					chunk.colour.push(colour.r * k, colour.g * k, colour.b * k);
@@ -1263,6 +1634,188 @@ export function createWorld(
 		disposables.push(autos);
 	}
 
+	// ---- other people's cars (Kenney's, see kit.ts): parked down the side
+	// streets, and a few coming the other way round the lap
+	const carPaint = keep(
+		richer(
+			new THREE.MeshStandardMaterial({
+				map: kit.paint,
+				roughness: 0.42,
+				metalness: 0.05,
+				envMap: env,
+				envMapIntensity: 0.4
+			})
+		)
+	);
+	shiny.push({ material: carPaint, day: 0.8, night: 0.35 });
+	{
+		const lots: Copy[][] = kit.traffic.map(() => []);
+		const wanted = options.light ? 110 : 240;
+		let parked = 0;
+		for (const s of streets) {
+			if (s.half < 3 || parked >= wanted) continue;
+			let carried = 12 + random() * 40;
+			for (let i = 2; i < s.line.length; i += 2) {
+				const ax = s.line[i - 2];
+				const az = s.line[i - 1];
+				const len = Math.hypot(s.line[i] - ax, s.line[i + 1] - az);
+				if (len < 0.5) continue;
+				const dx = (s.line[i] - ax) / len;
+				const dz = (s.line[i + 1] - az) / len;
+				for (; carried < len - 6; carried += 24 + random() * 70) {
+					const pick = Math.floor(random() * kit.traffic.length);
+					const model = kit.traffic[pick];
+					// on the left they face the way the street runs; on the right, back
+					const left = random() < 0.5;
+					const away = (s.half - model.width / 2 - 0.15) * (left ? 1 : -1);
+					const x = ax + dx * carried + dz * away;
+					const z = az + dz * carried - dx * away;
+					if (toLap(x, z) < HALF_ROAD + 7 || insideBuilding(x, z)) continue;
+					if (cleared.some((c) => Math.hypot(c.x - x, c.z - z) < c.r)) continue;
+					lots[pick].push({
+						x,
+						y: 0.1,
+						z,
+						turn: Math.atan2(dx, dz) + (left ? 0 : Math.PI) + (random() - 0.5) * 0.08,
+						size: 1
+					});
+					open.push({ x, z, r: 3 });
+					parked++;
+				}
+				carried = Math.max(0, carried - len);
+			}
+		}
+		lots.forEach((copies, k) => {
+			if (copies.length) scatter(kit.traffic[k].geometry, carPaint, copies, shadows, 160, 0, 380);
+		});
+	}
+	type Oncoming = { mesh: THREE.Mesh; at: number; pace: number; speed: number };
+	const oncoming: Oncoming[] = [];
+	{
+		const lamps = keep(
+			new THREE.MeshBasicMaterial({
+				map: glow,
+				color: 0xffe9c0,
+				transparent: true,
+				opacity: 0,
+				depthWrite: false,
+				blending: THREE.AdditiveBlending,
+				fog: false
+			})
+		);
+		nightGlows.push({ material: lamps, full: 0.9 });
+		const beam = keep(new THREE.PlaneGeometry(2.6, 1.5));
+		const fleet = options.light ? 7 : 14;
+		for (let i = 0; i < fleet; i++) {
+			const model = kit.traffic[i % kit.traffic.length];
+			const mesh = new THREE.Mesh(model.geometry, carPaint);
+			mesh.castShadow = shadows;
+			const lamp = new THREE.Mesh(beam, lamps);
+			lamp.position.set(0, 0.62, model.length / 2 + 0.05);
+			mesh.add(lamp);
+			scene.add(mesh);
+			oncoming.push({
+				mesh,
+				at: ((i + 0.37 + random() * 0.4) / fleet) * count,
+				pace: (0.5 + random() * 0.22) * (gap / SECONDS_APART),
+				speed: 0
+			});
+		}
+	}
+
+	// ---- people on the footpaths (Quaternius's, see kit.ts)
+	{
+		const crowd: Copy[][] = kit.people.map(() => []);
+		const every = options.light ? 30 : 15;
+		for (let i = metres(20); i < count; i += metres(every * (0.6 + random()))) {
+			const side = random() < 0.62 ? 0 : 1;
+			const sign = side ? -1 : 1;
+			const group = random() < 0.3 ? 3 : random() < 0.5 ? 2 : 1;
+			const back = HALF_ROAD + 1.5 + random() * 1.1;
+			for (let k = 0; k < group; k++) {
+				const at = (i + k) % count;
+				if (mouth[side][at]) continue;
+				const p = points[at];
+				const n = normals[at];
+				const t = tangents[at];
+				const x = p.x + n.x * sign * (back + (k % 2) * 0.5) + t.x * k * 0.35;
+				const z = p.z + n.z * sign * (back + (k % 2) * 0.5) + t.z * k * 0.35;
+				if (insideBuilding(x, z)) continue;
+				// most watch the road go by; some are talking to each other
+				const facing =
+					group > 1 && k > 0
+						? Math.atan2(t.x * (k === 1 ? -1 : 1), t.z * (k === 1 ? -1 : 1))
+						: Math.atan2(-n.x * sign, -n.z * sign) + (random() - 0.5) * 1.4;
+				crowd[Math.floor(random() * kit.people.length)].push({
+					x,
+					y: WALK,
+					z,
+					turn: facing,
+					size: 0.94 + random() * 0.1
+				});
+			}
+		}
+		const cloth = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+		crowd.forEach((copies, k) => {
+			if (copies.length) scatter(kit.people[k], cloth, copies, shadows, 120, 0, 130);
+		});
+	}
+
+	// ---- the wall round the outside, beyond the ring road's far footpath
+	{
+		const line = around(REACH + RING_HALF + 3.1, 12);
+		const position: number[] = [];
+		const uv: number[] = [];
+		const index: number[] = [];
+		const TALL = 2.7;
+		let run = 0;
+		for (let i = 0; i < line.length; i += 2) {
+			if (i) run += Math.hypot(line[i] - line[i - 2], line[i + 1] - line[i - 1]);
+			const v = position.length / 3;
+			position.push(line[i], 0, line[i + 1], line[i], TALL, line[i + 1]);
+			uv.push(run / 5.4, 0, run / 5.4, 1);
+			if (i) index.push(v - 2, v - 1, v, v - 1, v + 1, v);
+		}
+		const geometry = keep(new THREE.BufferGeometry());
+		geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+		geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+		geometry.setIndex(index);
+		geometry.computeVertexNormals();
+		const paint = sharp(
+			canvasTexture(1024, 512, (ctx) => {
+				// lime-washed, a red oxide band at the foot, a coping stone on top,
+				// and a pier every couple of metres
+				ctx.fillStyle = '#efe3c8';
+				ctx.fillRect(0, 0, 1024, 512);
+				for (let k = 0; k < 2600; k++) {
+					ctx.fillStyle = `rgba(${random() < 0.5 ? '255,250,236' : '150,128,100'},${0.03 + random() * 0.06})`;
+					ctx.fillRect(random() * 1024, random() * 512, 2 + random() * 26, 2 + random() * 9);
+				}
+				ctx.fillStyle = '#a8452f';
+				ctx.fillRect(0, 392, 1024, 120);
+				ctx.fillStyle = '#c9b89a';
+				ctx.fillRect(0, 0, 1024, 34);
+				ctx.fillStyle = 'rgba(60,40,30,0.25)';
+				ctx.fillRect(0, 34, 1024, 6);
+				for (const x of [0, 512]) {
+					ctx.fillStyle = '#e2d3b4';
+					ctx.fillRect(x, 0, 64, 512);
+					ctx.fillStyle = 'rgba(60,40,30,0.22)';
+					ctx.fillRect(x + 64, 34, 5, 478);
+					ctx.fillStyle = '#93402c';
+					ctx.fillRect(x, 392, 64, 120);
+				}
+			})
+		);
+		paint.wrapS = THREE.RepeatWrapping;
+		const wall = new THREE.Mesh(
+			geometry,
+			keep(new THREE.MeshStandardMaterial({ map: paint, roughness: 0.95, side: THREE.DoubleSide }))
+		);
+		wall.castShadow = wall.receiveShadow = true;
+		scene.add(wall);
+	}
+
 	// ---- trees: Koramangala's roads run under a canopy
 	{
 		type Tree = { x: number; z: number; size: number; colour: number; kind: number; near: boolean };
@@ -1331,7 +1884,9 @@ export function createWorld(
 			}
 		}
 		for (let i = 0; i < city.trees.length; i += 2) {
-			plant(city.trees[i] / 10, city.trees[i + 1] / 10, 1 + random() * 0.5);
+			const x = city.trees[i] / 10;
+			const z = city.trees[i + 1] / 10;
+			if (outside(x, z) < REACH - 8) plant(x, z, 1 + random() * 0.5);
 		}
 		// then every other street
 		for (const s of streets) {
@@ -1359,9 +1914,9 @@ export function createWorld(
 
 		// and the gaps the map leaves (compounds, campuses, empty plots) grow over
 		for (let k = 0; k < 5200 && trees.length < wanted; k++) {
-			const x = minX - 160 + random() * (maxX - minX + 320);
-			const z = minZ - 160 + random() * (maxZ - minZ + 320);
-			if (toLap(x, z) < HALF_ROAD + 9) continue;
+			const x = minX - REACH + random() * (maxX - minX + REACH * 2);
+			const z = minZ - REACH + random() * (maxZ - minZ + REACH * 2);
+			if (toLap(x, z) < HALF_ROAD + 9 || outside(x, z) > REACH - 8) continue;
 			plant(x, z, 0.8 + random() * 0.9, 2.2);
 		}
 
@@ -1378,40 +1933,123 @@ export function createWorld(
 			)
 		);
 		const barkMat = keep(new THREE.MeshLambertMaterial({ color: 0x6a5140 }));
-		const m = new THREE.Matrix4();
-		const q = new THREE.Quaternion();
-		const up = new THREE.Vector3(0, 1, 0);
 		const tint = new THREE.Color();
-		const kinds = treeKinds(random, options.light ? 0.62 : 1);
-		for (const [k, near] of [0, 1, 2].flatMap((k) => [[k, true] as const, [k, false] as const])) {
-			const kind = kinds[k];
-			const mine = trees.filter((t) => t.kind === k && t.near === near);
-			if (!mine.length) continue;
-			const trunks = new THREE.InstancedMesh(keep(kind.trunk), barkMat, mine.length);
-			const crowns = new THREE.InstancedMesh(keep(kind.canopy), leafMat, mine.length);
-			mine.forEach((t, i) => {
-				q.setFromAxisAngle(up, random() * Math.PI * 2);
-				m.compose(
-					new THREE.Vector3(t.x, 0, t.z),
-					q,
-					new THREE.Vector3(t.size, t.size * (0.9 + random() * 0.3), t.size)
-				);
-				trunks.setMatrixAt(i, m);
-				crowns.setMatrixAt(i, m);
-				crowns.setColorAt(
-					i,
-					tint.setHex(t.colour).offsetHSL((random() - 0.5) * 0.03, 0, (random() - 0.5) * 0.08)
-				);
+		// Beside the lap the trees are modelled ones (Quaternius, see kit.ts);
+		// further off, and in the belt beyond the ring road, simpler ones stand in.
+		const kinds = treeKinds(random, options.light ? 0.5 : 0.7);
+		const shade = (hex: number) =>
+			tint
+				.setHex(hex)
+				.offsetHSL((random() - 0.5) * 0.03, 0, (random() - 0.5) * 0.08)
+				.getHex();
+		// the belt: three ragged rows outside the wall
+		for (let row = 0; row < 3; row++) {
+			const line = around(REACH + RING_HALF + 8 + row * 7, 9 + row * 2);
+			for (let i = 0; i < line.length; i += 2) {
+				trees.push({
+					x: line[i] + (random() - 0.5) * 5,
+					z: line[i + 1] + (random() - 0.5) * 5,
+					size: 1.25 + random() * 0.9,
+					colour: CANOPY[Math.floor(random() * CANOPY.length)],
+					kind: random() < 0.5 ? 0 : 1,
+					near: false
+				});
+			}
+		}
+		// how far off a modelled tree gives way to a plain one
+		const DETAIL = 150;
+		for (const k of [0, 1, 2]) {
+			for (const near of [false, true]) {
+				const mine = trees.filter((t) => t.kind === k && t.near === near);
+				if (!mine.length) continue;
+				const copies = mine.map((t) => ({
+					x: t.x,
+					z: t.z,
+					turn: random() * Math.PI * 2,
+					size: t.size,
+					tall: t.size * (0.9 + random() * 0.3),
+					colour: shade(t.colour)
+				}));
+				const bare = copies.map((c) => ({ ...c, colour: undefined }));
+				// beside the lap these only stand in for the modelled trees, far off
+				const from = near ? DETAIL : 0;
+				scatter(keep(kinds[k].trunk), barkMat, bare, false, 110, from, 520);
+				scatter(keep(kinds[k].canopy), leafMat, copies, false, 110, from, 820);
+			}
+		}
+		{
+			// which modelled tree stands in for each kind: wide, round, tall
+			const stand = [
+				[0, 1],
+				[0, 1, 4],
+				[2, 3]
+			];
+			const barkOf = new Map<THREE.Texture | null, THREE.Material>();
+			const leafOf = new Map<THREE.Texture | null, THREE.Material>();
+			const near = trees.filter((t) => t.near);
+			const picks = near.map((t) => {
+				const set = stand[t.kind];
+				return set[Math.floor(random() * set.length)];
 			});
-			trunks.instanceMatrix.needsUpdate = true;
-			crowns.instanceMatrix.needsUpdate = true;
-			if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
-			crowns.castShadow = trunks.castShadow = near;
-			crowns.receiveShadow = true;
-			// instances are spread over the whole city; never cull them as one box
-			crowns.frustumCulled = trunks.frustumCulled = false;
-			scene.add(trunks, crowns);
-			disposables.push(trunks, crowns);
+			kit.trees.forEach((tree, k) => {
+				let bark = barkOf.get(tree.barkMap);
+				if (!bark) {
+					bark = keep(new THREE.MeshLambertMaterial({ map: tree.barkMap, color: 0xc9b6a6 }));
+					barkOf.set(tree.barkMap, bark);
+				}
+				let leaves = leafOf.get(tree.leafMap);
+				if (!leaves) {
+					const made = foliage(
+						new THREE.MeshLambertMaterial({
+							map: tree.leafMap,
+							alphaTest: 0.45,
+							alphaToCoverage: true,
+							side: THREE.DoubleSide
+						}),
+						0.55
+					);
+					// the picture gives the leaves their shape and shading; the
+					// colour is each tree's own
+					const sway = made.onBeforeCompile;
+					made.onBeforeCompile = (shader, renderer) => {
+						sway.call(made, shader, renderer);
+						shader.fragmentShader = shader.fragmentShader.replace(
+							'#include <map_fragment>',
+							`#include <map_fragment>
+							diffuseColor.rgb = vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) * 2.3 + 0.12 );`
+						);
+					};
+					made.customProgramCacheKey = () => 'kit-leaves';
+					leaves = keep(made);
+					leafOf.set(tree.leafMap, leaves);
+				}
+				const copies = near
+					.filter((_, i) => picks[i] === k)
+					.map((t) => {
+						// a rain tree is broad; the others are as they were modelled
+						const size = t.size * (t.kind === 0 ? 1.45 : 1.05);
+						return {
+							x: t.x,
+							y: -0.1,
+							z: t.z,
+							turn: random() * Math.PI * 2,
+							size,
+							tall: size * (t.kind === 0 ? 0.8 : 0.9 + random() * 0.25),
+							colour: shade(t.colour)
+						};
+					});
+				if (!copies.length) return;
+				scatter(
+					tree.bark,
+					bark,
+					copies.map((c) => ({ ...c, colour: undefined })),
+					shadows,
+					110,
+					0,
+					DETAIL
+				);
+				scatter(tree.leaves, leaves, copies, shadows, 110, 0, DETAIL);
+			});
 		}
 
 		// scrub on the open ground beside the road, bougainvillea among it
@@ -1440,25 +2078,25 @@ export function createWorld(
 					});
 				}
 			}
-			const bushes = new THREE.InstancedMesh(keep(bush(random)), leafMat, scrub.length);
-			scrub.forEach((b, i) => {
-				q.setFromAxisAngle(up, random() * Math.PI * 2);
-				bushes.setMatrixAt(
-					i,
-					m.compose(
-						new THREE.Vector3(b.x, 0, b.z),
-						q,
-						new THREE.Vector3(b.size, b.size * (0.8 + random() * 0.5), b.size)
-					)
-				);
-				bushes.setColorAt(i, tint.setHex(b.colour).offsetHSL(0, 0, (random() - 0.5) * 0.1));
-			});
-			bushes.instanceMatrix.needsUpdate = true;
-			if (bushes.instanceColor) bushes.instanceColor.needsUpdate = true;
-			bushes.receiveShadow = true;
-			bushes.frustumCulled = false;
-			scene.add(bushes);
-			disposables.push(bushes);
+			scatter(
+				keep(bush(random)),
+				leafMat,
+				scrub.map((b) => ({
+					x: b.x,
+					z: b.z,
+					turn: random() * Math.PI * 2,
+					size: b.size,
+					tall: b.size * (0.8 + random() * 0.5),
+					colour: tint
+						.setHex(b.colour)
+						.offsetHSL(0, 0, (random() - 0.5) * 0.1)
+						.getHex()
+				})),
+				false,
+				110,
+				0,
+				230
+			);
 		}
 
 		// coconut palms, taller than everything round them
@@ -1476,45 +2114,40 @@ export function createWorld(
 			stand(p.x + n.x * away, p.z + n.z * away);
 		}
 		for (let k = 0; k < 900 && palms.length < (options.light ? 110 : 220); k++) {
-			const x = minX - 120 + random() * (maxX - minX + 240);
-			const z = minZ - 120 + random() * (maxZ - minZ + 240);
-			if (toLap(x, z) < HALF_ROAD + 4) continue;
+			const x = minX - REACH + random() * (maxX - minX + REACH * 2);
+			const z = minZ - REACH + random() * (maxZ - minZ + REACH * 2);
+			if (toLap(x, z) < HALF_ROAD + 4 || outside(x, z) > REACH - 8) continue;
 			stand(x, z);
 		}
 		const tree = palm(random);
-		const stems = new THREE.InstancedMesh(
+		const fronds = keep(
+			foliage(
+				new THREE.MeshLambertMaterial({
+					map: sharp(frondTexture()),
+					color: 0x6fae48,
+					alphaTest: 0.4,
+					alphaToCoverage: true,
+					side: THREE.DoubleSide
+				}),
+				1.6
+			)
+		);
+		const stand2 = palms.map((t) => ({
+			x: t.x,
+			z: t.z,
+			turn: random() * Math.PI * 2,
+			size: t.size
+		}));
+		scatter(
 			keep(tree.stem),
 			keep(new THREE.MeshLambertMaterial({ color: 0x9a8670 })),
-			palms.length
+			stand2,
+			false,
+			160,
+			0,
+			520
 		);
-		const fronds = new THREE.InstancedMesh(
-			keep(tree.crown),
-			keep(
-				foliage(
-					new THREE.MeshLambertMaterial({
-						map: sharp(frondTexture()),
-						color: 0x6fae48,
-						alphaTest: 0.4,
-						alphaToCoverage: true,
-						side: THREE.DoubleSide
-					}),
-					1.6
-				)
-			),
-			palms.length
-		);
-		palms.forEach((t, i) => {
-			q.setFromAxisAngle(up, random() * Math.PI * 2);
-			m.compose(new THREE.Vector3(t.x, 0, t.z), q, new THREE.Vector3(t.size, t.size, t.size));
-			stems.setMatrixAt(i, m);
-			fronds.setMatrixAt(i, m);
-		});
-		for (const mesh of [stems, fronds]) {
-			mesh.instanceMatrix.needsUpdate = true;
-			mesh.frustumCulled = false;
-			scene.add(mesh);
-			disposables.push(mesh);
-		}
+		scatter(keep(tree.crown), fronds, stand2, false, 160, 0, 820);
 	}
 
 	// ---- street lamps down the kerb of the lap
@@ -1644,9 +2277,7 @@ export function createWorld(
 		group.rotation.y = spot.facing;
 		scene.add(group);
 		const board: Board = { group, face, pool, x: spot.x, z: spot.z, sharp: false, ready: false };
-		loader.load(`${track.cover}-320.webp`, (texture) => {
-			texture.colorSpace = THREE.SRGBColorSpace;
-			keep(texture);
+		picture(`${track.cover}-320.webp`, (texture) => {
 			face.material.map = texture;
 			face.material.color.set(0xffffff);
 			face.material.needsUpdate = true;
@@ -1656,19 +2287,24 @@ export function createWorld(
 		return board;
 	});
 
+	// The big covers arrive as you reach them: the one beside you first, its
+	// neighbours a moment later, so that no frame has three pictures to take in.
 	function sharpen(index: number) {
-		for (const i of [index - 1, index, index + 1]) {
+		[index, index + 1, index - 1].forEach((i, order) => {
 			const b = boards[i];
-			if (!b || b.sharp) continue;
+			if (!b || b.sharp) return;
 			b.sharp = true;
-			loader.load(`${tracks[i].cover}-900.webp`, (texture) => {
-				texture.colorSpace = THREE.SRGBColorSpace;
-				texture.anisotropy = sharpest;
-				keep(texture);
-				b.face.material.map = texture;
-				b.face.material.needsUpdate = true;
-			});
-		}
+			setTimeout(() => {
+				if (gone) return;
+				picture(`${tracks[i].cover}-900.webp`, (texture) => {
+					texture.anisotropy = sharpest;
+					const small = b.face.material.map;
+					b.face.material.map = texture;
+					b.face.material.needsUpdate = true;
+					small?.dispose();
+				});
+			}, order * 450);
+		});
 	}
 
 	// ---- signs: a gantry where each year begins, and one for each place
@@ -1928,12 +2564,9 @@ export function createWorld(
 	}
 
 	// ---- the car (see models.ts)
-	const ride = createCar(keep, env);
+	const ride = kit.hero(keep, env);
 	const car = ride.group;
-	shiny.push(
-		{ material: ride.paint, day: 1, night: 0.5 },
-		{ material: ride.glass, day: 1.4, night: 0.7 }
-	);
+	shiny.push({ material: ride.paint, day: 0.9, night: 0.45 });
 	const headBeam = keep(
 		new THREE.MeshBasicMaterial({
 			map: glow,
@@ -2028,8 +2661,6 @@ export function createWorld(
 	const lightUp = new THREE.Vector3().crossVectors(sunFrom, lightRight);
 	let settled = false;
 
-	const edge = 230; // how far past the lap the city lets you go
-
 	function placeCar(sample: number) {
 		const s = ((sample % count) + count) % count;
 		state.x = points[s].x + normals[s].x * LANE;
@@ -2042,20 +2673,35 @@ export function createWorld(
 	placeCar(boardSpots[0].sample - metres(96));
 
 	// If the machine cannot keep up, the picture gets a little softer instead
-	// of the drive getting slower.
+	// of the drive getting slower. It is judged on the typical frame over a
+	// second and a half, never on a stumble (a song starting, a tab waking up),
+	// and it sharpens again when there is time to spare.
 	let quality = 1;
-	const tempo = { frames: 0, time: 0 };
+	let ceiling = 1;
+	const tempo = { times: new Float32Array(90), frames: 0, hold: 0, calm: 0 };
 	function watchPace(dt: number) {
-		tempo.frames++;
-		tempo.time += dt;
-		if (tempo.frames < 80) return;
-		const slow = tempo.time / tempo.frames > 1 / 41;
-		tempo.frames = 0;
-		tempo.time = 0;
-		if (slow && quality > 0.56) {
-			quality *= 0.82;
-			layout();
+		if (tempo.hold > 0) {
+			tempo.hold -= dt;
+			tempo.frames = 0;
+			return;
 		}
+		tempo.times[tempo.frames++] = dt;
+		if (tempo.frames < tempo.times.length) return;
+		tempo.frames = 0;
+		const typical = Array.from(tempo.times).sort((a, b) => a - b)[45];
+		if (typical > 1 / 40 && quality > 0.56) {
+			// if this follows a step up, that step was one too many
+			if (tempo.calm < 0) ceiling = quality * 0.9;
+			quality = Math.max(0.56, quality * 0.86);
+			tempo.calm = 0;
+			layout();
+		} else if (typical < 1 / 56 && quality < ceiling) {
+			if (++tempo.calm >= 5) {
+				quality = Math.min(ceiling, quality / 0.9);
+				tempo.calm = -1;
+				layout();
+			}
+		} else if (tempo.calm > 0) tempo.calm = 0;
 	}
 
 	function layout() {
@@ -2192,16 +2838,17 @@ export function createWorld(
 		state.z += Math.cos(state.heading) * state.speed * dt;
 
 		collide();
-		// and the map has an edge
-		if (
-			state.x < minX - edge ||
-			state.x > maxX + edge ||
-			state.z < minZ - edge ||
-			state.z > maxZ + edge
-		) {
-			state.x = THREE.MathUtils.clamp(state.x, minX - edge, maxX + edge);
-			state.z = THREE.MathUtils.clamp(state.z, minZ - edge, maxZ + edge);
-			state.speed *= 0.5;
+		// and the world has an edge: the far kerb of the ring road
+		const over = outside(state.x, state.z) - (REACH + RING_HALF - 1.1);
+		if (over > 0) {
+			// back along the shortest way in
+			const e = 0.5;
+			const gx = outside(state.x + e, state.z) - outside(state.x - e, state.z);
+			const gz = outside(state.x, state.z + e) - outside(state.x, state.z - e);
+			const g = Math.hypot(gx, gz) || 1;
+			state.x -= (gx / g) * over;
+			state.z -= (gz / g) * over;
+			state.speed *= 0.94;
 		}
 
 		car.position.set(state.x, 0.1, state.z);
@@ -2240,6 +2887,28 @@ export function createWorld(
 		drive(dt);
 		watchPace(dt);
 
+		// the cars coming the other way keep to their own lane, and wait if
+		// yours is in it
+		for (const o of oncoming) {
+			const base = Math.floor(o.at);
+			const t = o.at - base;
+			const a = points[((base % count) + count) % count];
+			const b = points[(((base + 1) % count) + count) % count];
+			const n = normals[((base % count) + count) % count];
+			const x = a.x + (b.x - a.x) * t - n.x * LANE;
+			const z = a.z + (b.z - a.z) * t - n.z * LANE;
+			const dx = a.x - b.x;
+			const dz = a.z - b.z;
+			const len = Math.hypot(dx, dz) || 1;
+			const ahead = ((state.x - x) * dx + (state.z - z) * dz) / len;
+			const across = Math.abs((state.x - x) * dz - (state.z - z) * dx) / len;
+			const blocked = ahead > -2 && ahead < 13 && across < 2.3;
+			o.speed += THREE.MathUtils.clamp((blocked ? 0 : o.pace) - o.speed, -22 * dt, 5 * dt);
+			o.at = (o.at - (o.speed * dt) / step + count) % count;
+			o.mesh.position.set(x, 0.1, z);
+			o.mesh.rotation.y = Math.atan2(dx, dz);
+		}
+
 		// which billboard, and which place, is the car beside?
 		let best = -1;
 		let bestD = 34 * 34;
@@ -2253,6 +2922,8 @@ export function createWorld(
 		if (best >= 0 && best !== near) {
 			near = best;
 			sharpen(best);
+			// a song is about to start: that is the browser's stumble, not ours
+			tempo.hold = 2.5;
 			options.onNear(best);
 		}
 		let here: string | null = null;
@@ -2309,19 +2980,24 @@ export function createWorld(
 			if (b.ready) b.face.material.color.setScalar(1 + 0.12 * (1 - dayness));
 		});
 
+		// only the patches of trees, cars and people within reach are drawn
+		for (const p of patches) {
+			const d = Math.hypot(p.x - eye.x, p.z - eye.z) - p.r;
+			p.mesh.visible = d < p.to && (p.from === 0 || d >= p.from);
+		}
+
 		wind.value = now / 1000;
 		finish.render(now / 1000);
 	}
 
 	layout();
 	raf = requestAnimationFrame(frame);
-
 	// ---- the map in the corner: the real streets, drawn once, then the car
-	const extent = Math.max(maxX - minX, maxZ - minZ);
+	const extent = Math.max(maxX - minX, maxZ - minZ) + (REACH + RING_HALF + 6) * 2;
 	let mapLayer: HTMLCanvasElement | null = null;
 	let mapLayerSize = 0;
 	const mapScale = (mapSize: number) => {
-		const pad = mapSize * 0.09;
+		const pad = mapSize * 0.04;
 		const scale = (mapSize - pad * 2) / extent;
 		return {
 			mx: (x: number) => mapSize / 2 + (x - (minX + maxX) / 2) * scale,
@@ -2432,6 +3108,7 @@ export function createWorld(
 			last = performance.now();
 		},
 		dispose() {
+			gone = true;
 			cancelAnimationFrame(raf);
 			disposables.forEach((d) => d.dispose());
 			poles.dispose();
