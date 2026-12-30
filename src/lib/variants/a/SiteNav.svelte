@@ -26,7 +26,10 @@
 		: 'var(--bg)'};"
 >
 	<a class="mark" href="#top" aria-label="King E, back to the top" onclick={() => (open = false)}>
-		<span class="mark-glyph" style="--logo: url('{base}/images/logo.png')"></span>
+		<span
+			class="mark-glyph"
+			style="-webkit-mask-image: url('{base}/images/logo.png'); mask-image: url('{base}/images/logo.png')"
+		></span>
 	</a>
 
 	<nav class="links" aria-label="Primary">
@@ -98,8 +101,9 @@
 		width: 2rem;
 		height: 2rem;
 		background-color: currentColor;
-		-webkit-mask: var(--logo) center / contain no-repeat;
-		mask: var(--logo) center / contain no-repeat;
+		/* the image is set inline so its address resolves against the page */
+		-webkit-mask: center / contain no-repeat;
+		mask: center / contain no-repeat;
 	}
 
 	.links {

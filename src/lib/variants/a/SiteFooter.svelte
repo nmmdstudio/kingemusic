@@ -45,7 +45,7 @@
 		</nav>
 
 		<div class="credits" data-rise>
-			<p>Released by E Clan Records. Site by NMMD Studio.</p>
+			<p>Released by E Clan Records. Site by Nammade Studio.</p>
 			<div class="lockup">
 				<img
 					src="{base}/images/EClan-White.png"
@@ -56,7 +56,7 @@
 				/>
 				<img
 					src="{base}/images/nmmd-studio.png"
-					alt="NMMD Studio"
+					alt="Nammade Studio"
 					width="72"
 					height="66"
 					loading="lazy"

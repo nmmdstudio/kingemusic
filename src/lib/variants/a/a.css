@@ -2,114 +2,114 @@
    One ground, one ink, one accent. The red and the yellow come from his own
    poster; the hero grounds are sampled from each cover (see data/site.ts). */
 .va {
-  --bg: #0e0d0c;
-  --surface: #1b1917;
-  --ink: #ecebe6;
-  --muted: #a8a091;
-  --accent: #c8140f;
-  --accent-ink: #f4f4f2;
-  --field-red: #b3110d;
-  --field-red-ink: #f4f4f2;
-  --field-yellow: #f6b90f;
-  --paper: #ecebe6;
-  --paper-ink: #15100a;
-  --paper-muted: #5d554a;
+	--bg: #0e0d0c;
+	--surface: #1b1917;
+	--ink: #ecebe6;
+	--muted: #a8a091;
+	--accent: #c8140f;
+	--accent-ink: #f4f4f2;
+	--field-red: #b3110d;
+	--field-red-ink: #f4f4f2;
+	--field-yellow: #f6b90f;
+	--paper: #ecebe6;
+	--paper-ink: #15100a;
+	--paper-muted: #5d554a;
 
-  --font: "Epilogue", "Helvetica Neue", Arial, sans-serif;
+	--font: 'Epilogue', 'Helvetica Neue', Arial, sans-serif;
 
-  --step-small: clamp(0.8125rem, 0.79rem + 0.1vw, 0.875rem);
-  --step-body: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
-  --step-lead: clamp(1.25rem, 1.1rem + 0.7vw, 1.625rem);
-  --step-head: clamp(2.5rem, 1.2rem + 5vw, 5.5rem);
-  --step-display: min(23vw, 44svh);
+	--step-small: clamp(0.8125rem, 0.79rem + 0.1vw, 0.875rem);
+	--step-body: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
+	--step-lead: clamp(1.25rem, 1.1rem + 0.7vw, 1.625rem);
+	--step-head: clamp(2.5rem, 1.2rem + 5vw, 5.5rem);
+	--step-display: min(23vw, 44svh);
 
-  --margin: clamp(1rem, 2.2vw, 2rem);
-  --gutter: clamp(1rem, 2vw, 2rem);
-  --section-gap: clamp(6rem, 12vw, 12.5rem);
-  --header-h: 4rem;
-  --player-h: 0px;
+	--margin: clamp(1rem, 2.2vw, 2rem);
+	--gutter: clamp(1rem, 2vw, 2rem);
+	--section-gap: clamp(6rem, 12vw, 12.5rem);
+	--header-h: 4rem;
+	--player-h: 0px;
 
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+	--ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
-  min-height: 100svh;
-  background-color: var(--bg);
-  color: var(--ink);
-  color-scheme: dark;
-  font-family: var(--font);
-  font-size: var(--step-body);
-  font-weight: 400;
-  line-height: 1.5;
+	min-height: 100svh;
+	background-color: var(--bg);
+	color: var(--ink);
+	color-scheme: dark;
+	font-family: var(--font);
+	font-size: var(--step-body);
+	font-weight: 400;
+	line-height: 1.5;
 }
 
 :root.has-player .va {
-  --player-h: 5rem;
+	--player-h: 5rem;
 }
 
 .va :is(h1, h2, h3) {
-  margin: 0;
-  font-weight: 900;
-  letter-spacing: -0.04em;
-  line-height: 0.9;
-  text-wrap: balance;
+	margin: 0;
+	font-weight: 900;
+	letter-spacing: -0.04em;
+	line-height: 0.9;
+	text-wrap: balance;
 }
 
 .va p {
-  margin: 0;
-  text-wrap: pretty;
+	margin: 0;
+	text-wrap: pretty;
 }
 
 .va a {
-  color: inherit;
+	color: inherit;
 }
 
 .va ::selection {
-  background-color: var(--field-yellow);
-  color: var(--paper-ink);
+	background-color: var(--field-yellow);
+	color: var(--paper-ink);
 }
 
 .va section[id] {
-  scroll-margin-top: var(--header-h);
+	scroll-margin-top: var(--header-h);
 }
 
 /* One button shape for the whole page: flat, square-cornered. */
 .va .btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.625rem;
-  min-height: 3.25rem;
-  padding: 0.5rem 1.5rem;
-  border: 0;
-  border-radius: 0;
-  background-color: var(--btn-bg, var(--accent));
-  color: var(--btn-ink, var(--accent-ink));
-  font: inherit;
-  font-size: var(--step-body);
-  font-weight: 500;
-  line-height: 1.1;
-  text-decoration: none;
-  cursor: pointer;
-  transition:
-    transform 0.25s var(--ease-out),
-    background-color 0.2s ease,
-    color 0.2s ease;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.625rem;
+	min-height: 3.25rem;
+	padding: 0.5rem 1.5rem;
+	border: 0;
+	border-radius: 0;
+	background-color: var(--btn-bg, var(--accent));
+	color: var(--btn-ink, var(--accent-ink));
+	font: inherit;
+	font-size: var(--step-body);
+	font-weight: 500;
+	line-height: 1.1;
+	text-decoration: none;
+	cursor: pointer;
+	transition:
+		transform 0.25s var(--ease-out),
+		background-color 0.2s ease,
+		color 0.2s ease;
 }
 
 .va .btn:hover {
-  transform: translateY(-0.125rem);
+	transform: translateY(-0.125rem);
 }
 
 .va .btn:active {
-  transform: translateY(0.0625rem) scale(0.985);
+	transform: translateY(0.0625rem) scale(0.985);
 }
 
 .va .text-link {
-  text-decoration: underline;
-  text-decoration-thickness: 0.09375rem;
-  text-underline-offset: 0.2em;
-  transition: text-underline-offset 0.2s ease;
+	text-decoration: underline;
+	text-decoration-thickness: 0.09375rem;
+	text-underline-offset: 0.2em;
+	transition: text-underline-offset 0.2s ease;
 }
 
 .va .text-link:hover {
-  text-underline-offset: 0.36em;
+	text-underline-offset: 0.36em;
 }

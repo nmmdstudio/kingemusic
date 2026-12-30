@@ -34,7 +34,10 @@
 	let chain = $state(false);
 	let pressed = $state(-1);
 	let scope: HTMLCanvasElement;
+	let field: HTMLCanvasElement;
 	let device: HTMLElement;
+	// Rings that spread across the background from whichever pad was hit.
+	const ripples: { x: number; y: number; born: number }[] = [];
 	// (bound once; both stay mounted for the life of the page)
 
 	const shown = $derived(peek ?? player.current);
@@ -51,6 +54,8 @@
 
 	function hit(i: number) {
 		pressed = i;
+		const pad = device.querySelectorAll('.pad')[i]?.getBoundingClientRect();
+		if (pad) ripples.push({ x: pad.left + pad.width / 2, y: pad.top + pad.height / 2, born: performance.now() });
 		setTimeout(() => pressed === i && (pressed = -1), 140);
 		if (mode === 'singles') {
 			if (i < catalog.length) playTrack(i);
@@ -127,12 +132,68 @@
 	}
 
 	onMount(() => {
-		const restoreTheme = pageTheme('#c4c3bd');
+		const restoreTheme = pageTheme('#0e0e0d');
+		const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const paint = field.getContext('2d')!;
+		let pointer: { x: number; y: number } | null = null;
 		const ctx = scope.getContext('2d')!;
 		let raf = 0;
 
-		const draw = () => {
+		// The room around the instrument: a field of dots that swells outwards
+		// with the music, leans towards the cursor and ripples when a pad is hit.
+		const room = (now: number) => {
+			const w = window.innerWidth;
+			const h = window.innerHeight;
+			const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+			if (field.width !== Math.round(w * dpr) || field.height !== Math.round(h * dpr)) {
+				field.width = Math.round(w * dpr);
+				field.height = Math.round(h * dpr);
+			}
+			paint.setTransform(dpr, 0, 0, dpr, 0, 0);
+			paint.clearRect(0, 0, w, h);
+			const box = device.getBoundingClientRect();
+			const cx = box.left + box.width / 2;
+			const cy = box.top + box.height / 2;
+			const reach = Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy));
+			const bands = player.spectrum(20);
+			const t = now / 1000;
+			while (ripples.length && now - ripples[0].born > 1600) ripples.shift();
+			const gap = w < 640 ? 22 : 26;
+			for (let y = gap / 2; y < h; y += gap) {
+				for (let x = gap / 2; x < w; x += gap) {
+					// nothing to draw behind the instrument itself
+					if (x > box.left + 8 && x < box.right - 8 && y > box.top + 8 && y < box.bottom - 8) continue;
+					const d = Math.hypot(x - cx, y - cy);
+					let e = bands[Math.min(19, Math.floor((d / reach) * 20))] * 1.15;
+					if (!calm) e += (0.5 + 0.5 * Math.sin(d * 0.02 - t * 1.5)) * 0.12;
+					if (pointer) e += Math.exp(-((x - pointer.x) ** 2 + (y - pointer.y) ** 2) / 20000) * 0.85;
+					for (const r of ripples) {
+						const age = (now - r.born) / 1600;
+						const ring = Math.hypot(x - r.x, y - r.y) - age * 900;
+						e += Math.exp(-(ring * ring) / 1800) * (1 - age) * 0.9;
+					}
+					e = Math.min(1, e);
+					paint.fillStyle = e > 0.2 ? `rgba(255, 90, 31, ${0.3 + e * 0.7})` : `rgba(233, 232, 227, ${0.12 + e * 0.5})`;
+					paint.beginPath();
+					paint.arc(x, y, 1.1 + e * 5.2, 0, Math.PI * 2);
+					paint.fill();
+				}
+			}
+		};
+		const onPoint = (e: PointerEvent) => (pointer = { x: e.clientX, y: e.clientY });
+		const onLeave = () => (pointer = null);
+		const onTap = (e: PointerEvent) => {
+			if (!(e.target instanceof Element) || !e.target.closest('.device')) {
+				ripples.push({ x: e.clientX, y: e.clientY, born: performance.now() });
+			}
+		};
+		window.addEventListener('pointermove', onPoint);
+		window.addEventListener('pointerdown', onTap);
+		document.documentElement.addEventListener('pointerleave', onLeave);
+
+		const draw = (now: number) => {
 			raf = requestAnimationFrame(draw);
+			room(now);
 			const w = scope.clientWidth;
 			const h = scope.clientHeight;
 			device.style.setProperty('--lvl', player.level('low').toFixed(3));
@@ -176,6 +237,9 @@
 			restoreTheme();
 			cancelAnimationFrame(raf);
 			window.removeEventListener('keydown', onKey);
+			window.removeEventListener('pointermove', onPoint);
+			window.removeEventListener('pointerdown', onTap);
+			document.documentElement.removeEventListener('pointerleave', onLeave);
 			player.close();
 		};
 	});
@@ -183,17 +247,18 @@
 
 <svelte:head>
 	<link
-		href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;900&family=Martian+Mono:wght@400;600&display=swap"
+		href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=Geist:wght@500;700;900&family=Geist+Mono:wght@400;600&display=swap"
 		rel="stylesheet"
 	/>
 </svelte:head>
 
 <div class="vc">
+	<canvas class="field" bind:this={field} aria-hidden="true"></canvas>
 	<main class="device" bind:this={device} class:live={player.playing}>
 		<header class="plate">
 			<h1>King E</h1>
 			<p class="model">KE-27</p>
-			<p class="what">{copy.what}</p>
+			<p class="what">Artist from Bengaluru</p>
 			<span class="led" aria-hidden="true"></span>
 		</header>
 
@@ -422,7 +487,7 @@
 
 <style>
 	.vc {
-		--page: #c4c3bd;
+		--page: #0e0e0d;
 		--body: #e9e8e3;
 		--edge: #b3b2ab;
 		--ink: #171716;
@@ -439,7 +504,11 @@
 		background-color: var(--page);
 		color: var(--ink);
 		color-scheme: light;
-		font-family: Archivo, 'Helvetica Neue', Arial, sans-serif;
+		--sans: Geist, 'Helvetica Neue', Arial, sans-serif;
+		--mono: 'Geist Mono', ui-monospace, monospace;
+		--dots: Doto, 'Geist Mono', ui-monospace, monospace;
+		position: relative;
+		font-family: var(--sans);
 		font-size: 1rem;
 		line-height: 1.45;
 	}
@@ -465,7 +534,19 @@
 	}
 
 	kbd {
-		font-family: 'Martian Mono', ui-monospace, monospace;
+		font-family: var(--mono);
+	}
+
+	.field {
+		position: fixed;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+	}
+
+	.device,
+	footer {
+		position: relative;
 	}
 
 	.device {
@@ -474,14 +555,15 @@
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: clamp(0.875rem, 1.8vw, 1.5rem);
-		width: min(100%, 88rem);
+		width: min(100%, max(150svh, 60rem), 108rem);
 		padding: clamp(0.875rem, 2.2vw, 2rem);
 		border-radius: 1.25rem;
 		background-color: var(--body);
 		box-shadow:
 			inset 0 0.0625rem 0 #fff,
 			inset 0 -0.25rem 0 var(--edge),
-			0 2.5rem 5rem -1.5rem rgb(40 38 30 / 0.45);
+			0 2.5rem 6rem -1.5rem rgb(0 0 0 / 0.9),
+			0 0 calc(var(--lvl) * 7rem) rgb(255 90 31 / calc(var(--lvl) * 0.55));
 	}
 
 	.plate {
@@ -503,14 +585,14 @@
 		border-radius: 0.1875rem;
 		background-color: var(--ink);
 		color: var(--body);
-		font-family: 'Martian Mono', ui-monospace, monospace;
+		font-family: var(--mono);
 		font-size: 0.75rem;
 		font-weight: 600;
 	}
 
 	.what {
 		margin-left: auto;
-		font-family: 'Martian Mono', ui-monospace, monospace;
+		font-family: var(--mono);
 		font-size: 0.75rem;
 		color: var(--soft);
 	}
@@ -540,14 +622,16 @@
 		background-color: var(--glass);
 		color: var(--glow);
 		box-shadow: inset 0 0 0 0.25rem #000;
-		font-family: 'Martian Mono', ui-monospace, monospace;
+		font-family: var(--mono);
 	}
 
 	.status {
 		display: flex;
 		gap: 1rem;
 		padding: 0.875rem 1.125rem 0;
-		font-size: 0.6875rem;
+		font-family: var(--dots);
+		font-size: 0.875rem;
+		font-weight: 900;
 		text-transform: uppercase;
 		color: #8f8f86;
 	}
@@ -595,17 +679,17 @@
 	}
 
 	.lcd h2 {
-		font-family: Archivo, sans-serif;
-		font-size: clamp(1.375rem, 2.6vw, 2.25rem);
+		font-family: var(--dots);
+		font-size: clamp(1.625rem, 3vw, 2.75rem);
 		font-weight: 900;
-		letter-spacing: -0.025em;
-		line-height: 1.02;
+		line-height: 0.98;
+		text-shadow: 0 0 0.6em rgb(242 241 234 / 0.4);
 		text-wrap: balance;
 	}
 
 	.who {
 		margin-top: 0.5rem;
-		font-family: Archivo, sans-serif;
+		font-family: var(--sans);
 		font-size: 1rem;
 		font-weight: 500;
 	}
@@ -627,7 +711,7 @@
 	.tale p:not(.when),
 	.idle p:not(.when) {
 		margin-top: 0.625rem;
-		font-family: Archivo, sans-serif;
+		font-family: var(--sans);
 		font-weight: 500;
 		font-size: clamp(0.875rem, 1.25vw, 1.0625rem);
 		line-height: 1.4;
@@ -830,7 +914,7 @@
 		display: flex;
 		align-items: center;
 		gap: 0.625rem;
-		font-family: 'Martian Mono', ui-monospace, monospace;
+		font-family: var(--mono);
 		font-size: 0.75rem;
 		color: var(--soft);
 	}
@@ -883,25 +967,27 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem 2rem;
-		width: min(100%, 88rem);
+		width: min(100%, max(150svh, 60rem), 108rem);
 		padding: 1.25rem clamp(0.5rem, 2.2vw, 2rem) 0;
 		font-size: 0.875rem;
-		color: #45443f;
+		color: #a9a8a1;
 	}
 
 	footer img {
 		display: block;
-		filter: invert(1);
-		opacity: 0.8;
+		opacity: 0.85;
 	}
 
-	@media (max-width: 56rem) {
-		.device {
-			grid-template-columns: minmax(0, 1fr);
-		}
-
+	@media (max-width: 64rem) {
 		.manual {
 			display: none;
+		}
+	}
+
+	/* One column on phones and on tablets held upright. */
+	@media (max-width: 40rem), (max-width: 56rem) and (orientation: portrait) {
+		.device {
+			grid-template-columns: minmax(0, 1fr);
 		}
 	}
 

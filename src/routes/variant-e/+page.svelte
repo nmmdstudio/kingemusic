@@ -19,7 +19,7 @@
 
 	// King E OS: the site is a desktop and each part of it is an app.
 	type AppId = 'music' | 'videos' | 'mission' | 'photos' | 'contact' | 'trash';
-	type Win = { open: boolean; x: number; y: number; z: number };
+	type Win = { open: boolean; x: number; y: number; z: number; w: number; h: number; max: boolean };
 
 	const apps: { id: AppId; name: string; menu: string; tint: string; at: [number, number] }[] = [
 		{ id: 'music', name: 'Music.app', menu: 'Music', tint: 'red', at: [0.2, 0.07] },
@@ -31,12 +31,12 @@
 	];
 
 	let wins = $state<Record<AppId, Win>>({
-		music: { open: true, x: 0, y: 0, z: 2 },
-		videos: { open: false, x: 0, y: 0, z: 0 },
-		mission: { open: true, x: 0, y: 0, z: 1 },
-		photos: { open: false, x: 0, y: 0, z: 0 },
-		contact: { open: false, x: 0, y: 0, z: 0 },
-		trash: { open: false, x: 0, y: 0, z: 0 }
+		music: { open: true, x: 0, y: 0, z: 2, w: 0, h: 0, max: false },
+		videos: { open: false, x: 0, y: 0, z: 0, w: 0, h: 0, max: false },
+		mission: { open: true, x: 0, y: 0, z: 1, w: 0, h: 0, max: false },
+		photos: { open: false, x: 0, y: 0, z: 0, w: 0, h: 0, max: false },
+		contact: { open: false, x: 0, y: 0, z: 0, w: 0, h: 0, max: false },
+		trash: { open: false, x: 0, y: 0, z: 0, w: 0, h: 0, max: false }
 	});
 	let top = $state(2);
 	let placed = $state(false);
@@ -81,6 +81,26 @@
 		wins[drag.id].x = Math.max(-200, Math.min(box.width - 80, e.clientX - drag.dx));
 		wins[drag.id].y = Math.max(0, Math.min(box.height - 48, e.clientY - drag.dy));
 	}
+	// Resizing: the right edge, the bottom edge and the corner all pull.
+	let pull: { id: AppId; mode: string; x: number; y: number; w: number; h: number } | null = null;
+	function stretch(e: PointerEvent, id: AppId, mode: string) {
+		e.stopPropagation();
+		focus(id);
+		const box = document.getElementById(`win-${id}`)!.getBoundingClientRect();
+		pull = { id, mode, x: e.clientX, y: e.clientY, w: box.width, h: box.height };
+		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+	}
+	function stretching(e: PointerEvent) {
+		if (!pull) return;
+		const win = wins[pull.id];
+		if (pull.mode.includes('e')) win.w = Math.max(288, pull.w + e.clientX - pull.x);
+		if (pull.mode.includes('s')) win.h = Math.max(176, pull.h + e.clientY - pull.y);
+	}
+	function toggleMax(id: AppId) {
+		wins[id].max = !wins[id].max;
+		focus(id);
+	}
+
 	// Arrow keys move a window when its title bar has focus.
 	function nudge(e: KeyboardEvent, id: AppId) {
 		const step = e.shiftKey ? 48 : 16;
@@ -183,8 +203,12 @@
 		class="win {id} tint-{app.tint}"
 		class:closed={!w.open}
 		class:front={w.z === top}
+		class:sized={w.h > 0}
+		class:max={w.max}
 		style:left="{w.x}px"
 		style:top="{w.y}px"
+		style:width={w.w ? `${w.w}px` : undefined}
+		style:height={w.h ? `${w.h}px` : undefined}
 		style:z-index={w.z}
 		aria-label={app.name}
 		onpointerdown={() => focus(id)}
@@ -199,8 +223,20 @@
 			onpointerup={() => (drag = null)}
 			onpointercancel={() => (drag = null)}
 			onkeydown={(e) => nudge(e, id)}
+			ondblclick={() => toggleMax(id)}
 		>
 			<h2>{app.name}</h2>
+			<button
+				type="button"
+				class="x zoom"
+				onclick={() => toggleMax(id)}
+				aria-label="{w.max ? 'Restore' : 'Maximise'} {app.name}"
+				aria-pressed={w.max}
+			>
+				<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"
+					><rect x="2" y="2" width="8" height="8" /></svg
+				>
+			</button>
 			<button type="button" class="x" onclick={() => close(id)} aria-label="Close {app.name}">
 				<svg viewBox="0 0 12 12" width="12" height="12" stroke="currentColor" stroke-width="2.5" aria-hidden="true"
 					><path d="M2 2l8 8M10 2l-8 8" /></svg
@@ -208,6 +244,16 @@
 			</button>
 		</div>
 		<div class="body">{@render body()}</div>
+		{#each ['e', 's', 'se'] as mode (mode)}
+			<span
+				class="grip {mode}"
+				aria-hidden="true"
+				onpointerdown={(e) => stretch(e, id, mode)}
+				onpointermove={stretching}
+				onpointerup={() => (pull = null)}
+				onpointercancel={() => (pull = null)}
+			></span>
+		{/each}
 	</section>
 {/snippet}
 
@@ -685,6 +731,65 @@
 		display: none;
 	}
 
+	.win {
+		container: win / inline-size;
+	}
+
+	.win.sized {
+		max-height: none;
+	}
+
+	.win.max {
+		inset: 0 !important;
+		width: auto !important;
+		height: auto !important;
+		max-height: none;
+		box-shadow: none;
+	}
+
+	.grip {
+		position: absolute;
+		z-index: 2;
+		touch-action: none;
+	}
+
+	.grip.e {
+		top: 2.5rem;
+		right: -0.4375rem;
+		bottom: 1rem;
+		width: 0.75rem;
+		cursor: ew-resize;
+	}
+
+	.grip.s {
+		left: 0;
+		right: 1rem;
+		bottom: -0.4375rem;
+		height: 0.75rem;
+		cursor: ns-resize;
+	}
+
+	.grip.se {
+		right: -0.1875rem;
+		bottom: -0.1875rem;
+		width: 1.25rem;
+		height: 1.25rem;
+		cursor: nwse-resize;
+		background-image: linear-gradient(
+			135deg,
+			transparent 50%,
+			var(--ink) 50% 58%,
+			transparent 58% 68%,
+			var(--ink) 68% 76%,
+			transparent 76% 86%,
+			var(--ink) 86%
+		);
+	}
+
+	.win.max .grip {
+		display: none;
+	}
+
 	.win.music {
 		width: min(50rem, calc(100vw - 2rem));
 	}
@@ -720,6 +825,11 @@
 	}
 
 	.win h2 {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
 		font-family: 'JetBrains Mono', ui-monospace, monospace;
 		font-size: 0.875rem;
 		font-weight: 700;
@@ -740,6 +850,7 @@
 	}
 
 	.body {
+		flex: 1;
 		min-height: 0;
 		overflow: auto;
 		padding: 1rem;
@@ -767,14 +878,63 @@
 	/* Music.app */
 	.music .body {
 		display: grid;
-		grid-template-columns: 17rem minmax(0, 1fr);
+		grid-template-columns: minmax(12rem, 17rem) minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr);
 		gap: 1rem;
 		padding: 0;
 		overflow: hidden;
 	}
 
 	.now {
+		min-height: 0;
+		overflow: auto;
 		padding: 1rem 0 1rem 1rem;
+	}
+
+	.sized .tracks,
+	.max .tracks {
+		max-height: none;
+	}
+
+	.sized.photos figure img,
+	.max.photos figure img {
+		max-height: none;
+	}
+
+	/* The apps reflow to the width of their own window. */
+	@container win (max-width: 34rem) {
+		.music .body {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-rows: auto minmax(8rem, 1fr);
+		}
+
+		.now {
+			display: grid;
+			grid-template-columns: 6.5rem minmax(0, 1fr);
+			gap: 0.875rem;
+			padding: 1rem 1rem 0;
+			overflow: visible;
+		}
+
+		.now h3 {
+			margin-top: 0;
+			font-size: 1.25rem;
+		}
+
+		.tracks {
+			border-left: 0;
+			border-top: var(--line);
+		}
+
+		.reel {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+
+	@container win (min-width: 56rem) {
+		.reel {
+			grid-template-columns: repeat(6, minmax(0, 1fr));
+		}
 	}
 
 	.now img {
@@ -1090,8 +1250,13 @@
 			touch-action: auto;
 		}
 
-		.x {
+		.x,
+		.grip {
 			display: none;
+		}
+
+		.win.max {
+			inset: auto !important;
 		}
 
 		.music .body {

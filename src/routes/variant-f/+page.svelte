@@ -96,6 +96,7 @@
 	let dragging = $state(false);
 	let watching = $state(false);
 	let sky: HTMLCanvasElement;
+	let ring: HTMLCanvasElement | undefined = $state();
 
 	const remembered: Record<Band, number> = { fm: start, tv: 0, talk: 0, call: 0 };
 	let target = start;
@@ -236,6 +237,35 @@
 			const snow = band === 'fm' ? Math.min(1, off / (LOCK * 2.5)) : 0;
 			noise.set(power && band === 'fm' ? snow : 0);
 			signal?.set(player.level('low'), snow);
+			halo();
+		};
+
+		// The halo: the spectrum of what is playing, wrapped around the disc.
+		const halo = () => {
+			if (!ring) return;
+			const size = ring.clientWidth;
+			if (!size) return;
+			const dpr = Math.min(window.devicePixelRatio || 1, 2);
+			if (ring.width !== Math.round(size * dpr)) ring.width = ring.height = Math.round(size * dpr);
+			const ctx = ring.getContext('2d')!;
+			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+			ctx.clearRect(0, 0, size, size);
+			const bars = 96;
+			const data = player.spectrum(bars / 2);
+			const inner = size * 0.365;
+			const room = size * 0.5 - inner - 2;
+			ctx.lineCap = 'round';
+			ctx.lineWidth = Math.max(1.5, size / 190);
+			for (let i = 0; i < bars; i++) {
+				const v = data[i < bars / 2 ? i : bars - 1 - i];
+				const a = (i / bars) * Math.PI * 2 - Math.PI / 2;
+				const len = 3 + v * room;
+				ctx.strokeStyle = v > 0.03 ? `rgba(245, 243, 238, ${0.45 + v * 0.55})` : 'rgba(245, 243, 238, 0.28)';
+				ctx.beginPath();
+				ctx.moveTo(size / 2 + Math.cos(a) * inner, size / 2 + Math.sin(a) * inner);
+				ctx.lineTo(size / 2 + Math.cos(a) * (inner + len), size / 2 + Math.sin(a) * (inner + len));
+				ctx.stroke();
+			}
 		};
 		raf = requestAnimationFrame(loop);
 
@@ -264,17 +294,23 @@
 
 <svelte:head>
 	<link
-		href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@500;800&display=swap"
+		href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800;900&family=DM+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,400;9..40,600&display=swap"
 		rel="stylesheet"
 	/>
 </svelte:head>
 
-<div class="vf" class:on={power}>
+{#snippet chevron(d: string)}
+	<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"
+		><path {d} fill="none" stroke="currentColor" stroke-width="2" /></svg
+	>
+{/snippet}
+
+<div class="vf" class:on={power} class:air={power && player.playing}>
 	<canvas class="sky" bind:this={sky} aria-hidden="true"></canvas>
 
 	<header class="top">
 		<div class="brand">
-			<img src="{base}/images/logo.png" alt="" width="30" height="30" />
+			<img src="{base}/images/logo.png" alt="" width="28" height="28" />
 			<h1>King E <span>FM</span></h1>
 		</div>
 		<div class="bands" role="group" aria-label="Band">
@@ -300,22 +336,20 @@
 
 	<main class="display" aria-live="polite">
 		{#if band === 'fm'}
-			<div class="station">
-				<img
-					class="cover"
-					class:dim={locked < 0}
-					src="{base}{track.cover}-900.webp"
-					alt="Cover of {track.title}"
-					width="900"
-					height="900"
-				/>
+			<div class="stage">
+				<div class="disc" class:dim={locked < 0}>
+					<canvas bind:this={ring} aria-hidden="true"></canvas>
+					<img src="{base}{track.cover}-900.webp" alt="Cover of {track.title}" width="900" height="900" />
+				</div>
 				<div class="words">
 					<p class="readout">
 						<span class="lamp" aria-hidden="true"></span>
 						{#if locked < 0}
-							Between stations / {needleDate}
+							<span>Between stations</span><span>{needleDate}</span>
 						{:else}
-							{power ? (player.failed ? 'No signal' : player.playing ? 'On air' : 'Tuned') : 'Tuned'} / {formatDate(track.released)}
+							<span>{power ? (player.failed ? 'No signal' : player.playing ? 'On air' : 'Tuned') : 'Tuned'}</span>
+							<span>{formatDate(track.released)}</span>
+							<span>{locked + 1} of {tracks.length}</span>
 						{/if}
 					</p>
 					<h2 class:ghost={locked < 0}>{locked < 0 ? 'Static' : track.title}</h2>
@@ -323,7 +357,7 @@
 						{#if locked < 0}
 							Keep turning. The next single is close.
 						{:else}
-							{track.feat ? `King E with ${track.feat}` : 'King E'} / {track.duration}
+							{track.feat ? `King E with ${track.feat}` : 'King E'}, {track.duration}
 						{/if}
 					</p>
 					<div class="actions">
@@ -334,13 +368,13 @@
 							{power ? 'Switch off' : 'Switch on'}
 						</button>
 						{#if locked >= 0}
-							<a href={track.appleMusic} target="_blank" rel="noopener noreferrer">Full song</a>
+							<a href={track.appleMusic} target="_blank" rel="noopener noreferrer">Hear the full song</a>
 						{/if}
 					</div>
 				</div>
 			</div>
 		{:else if band === 'tv'}
-			<div class="tv">
+			<div class="stage wide">
 				<div class="tube">
 					{#if watching}
 						{#key tuned}
@@ -359,30 +393,32 @@
 					{/if}
 				</div>
 				<div class="words">
-					<p class="readout">Channel {tuned + 1} of {videos.length} / {videos[tuned].note}</p>
+					<p class="readout"><span>Channel {tuned + 1} of {videos.length}</span><span>{videos[tuned].note}</span></p>
 					<h2 class="mid">{videos[tuned].title}</h2>
 				</div>
 			</div>
 		{:else if band === 'talk'}
-			<div class="station">
-				<img class="cover tall" src="{base}{mission[tuned].image}" alt={mission[tuned].alt} width="1175" height="1992" />
+			<div class="stage">
+				<img class="portrait" src="{base}{mission[tuned].image}" alt={mission[tuned].alt} width="1175" height="1992" />
 				<div class="words">
-					<p class="readout">Talk / Part {tuned + 1} of {mission.length}</p>
+					<p class="readout"><span>Talk</span><span>Part {tuned + 1} of {mission.length}</span></p>
 					<h2 class="mid">{mission[tuned].lead}</h2>
 					<p class="say">{mission[tuned].text}</p>
 					{#if tuned === 0}<p class="say">{copy.pitch}</p>{/if}
 				</div>
 			</div>
 		{:else}
-			<div class="words call">
-				<p class="readout">Call in / Bengaluru, India</p>
-				<h2 class="mid">Book King E.</h2>
-				<p class="say">{copy.booking}</p>
-				<div class="actions">
-					<a class="power" href={links[socials[tuned].key]} target="_blank" rel="noopener noreferrer">
-						{socials[tuned].name}: {socials[tuned].does}
-					</a>
-					{#if links.email}<a href="mailto:{links.email}">{links.email}</a>{/if}
+			<div class="stage solo">
+				<div class="words">
+					<p class="readout"><span>Call in</span><span>Bengaluru, India</span></p>
+					<h2 class="mid">Book King E.</h2>
+					<p class="say">{copy.booking}</p>
+					<div class="actions">
+						<a class="power" href={links[socials[tuned].key]} target="_blank" rel="noopener noreferrer">
+							{socials[tuned].name}: {socials[tuned].does}
+						</a>
+						{#if links.email}<a href="mailto:{links.email}">{links.email}</a>{/if}
+					</div>
 				</div>
 			</div>
 		{/if}
@@ -390,10 +426,9 @@
 
 	<!-- The dial -->
 	<div class="tuner">
-		<button type="button" class="step" onclick={() => tune(nearest(target) - 1)} aria-label="Previous station">
-			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"
-				><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" /></svg
-			>
+		<button type="button" class="step" onclick={() => tune(nearest(target) - 1)} aria-label="Previous station" disabled={tuned === 0}>
+			{@render chevron('M10 3L5 8l5 5')}
+			<span>{tuned > 0 ? names[band][tuned - 1] : 'Start of the dial'}</span>
 		</button>
 		<div
 			class="dial"
@@ -419,24 +454,35 @@
 					{/each}
 				{/if}
 				{#each spots[band] as x, i (i)}
-					<span class="mark" class:here={locked === i} style:left="{x}px">
+					<span
+						class="mark"
+						class:here={locked === i}
+						style:left="{x}px"
+						style:--near={Math.max(0, 1 - Math.abs(x - pos) / 150).toFixed(3)}
+					>
 						{#if band !== 'fm'}<em>{names[band][i]}</em>{/if}
 					</span>
 				{/each}
 			</div>
 			<i class="needle" aria-hidden="true"></i>
 		</div>
-		<button type="button" class="step" onclick={() => tune(nearest(target) + 1)} aria-label="Next station">
-			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"
-				><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" /></svg
-			>
+		<button
+			type="button"
+			class="step next"
+			onclick={() => tune(nearest(target) + 1)}
+			aria-label="Next station"
+			disabled={tuned === spots[band].length - 1}
+		>
+			<span>{tuned < spots[band].length - 1 ? names[band][tuned + 1] : 'End of the dial'}</span>
+			{@render chevron('M6 3l5 5-5 5')}
 		</button>
 	</div>
 
 	<footer>
 		<p>
-			{#if band === 'fm'}Drag the dial through {tracks[0].year} to {tracks[tracks.length - 1].year}. Every mark is a
-				single, on the day it came out.{:else}Drag the dial or use the arrow keys.{/if}
+			{#if band === 'fm'}The dial is a calendar, {tracks[0].year} to {tracks[tracks.length - 1].year}. Every mark is a
+				single on the day it came out. Drag it, scroll it or use the arrow keys.{:else}Drag the dial or use the arrow
+				keys.{/if}
 		</p>
 		<p>{copy.label} / © {new Date().getFullYear()} King E / Site by {copy.studio}</p>
 	</footer>
@@ -447,24 +493,26 @@
 <style>
 	.vf {
 		--ink: #f5f3ee;
-		--soft: rgb(245 243 238 / 0.72);
+		--soft: rgb(245 243 238 / 0.74);
+		--line: rgb(245 243 238 / 0.28);
 		--red: #ff4a3a;
+		--amber: #ffb454;
 		--mono: 'DM Mono', ui-monospace, monospace;
+		--display: 'Big Shoulders Display', 'Arial Narrow', Impact, sans-serif;
 		position: relative;
 		display: grid;
 		grid-template-rows: auto minmax(0, 1fr) auto auto;
 		height: 100svh;
-		min-height: 36rem;
+		min-height: 40rem;
 		overflow: hidden;
 		background:
 			radial-gradient(circle at 30% 30%, #5a1410, transparent 60%),
 			#08080a;
 		color: var(--ink);
 		color-scheme: dark;
-		font-family: Syne, 'Helvetica Neue', Arial, sans-serif;
+		font-family: 'DM Sans', 'Helvetica Neue', Arial, sans-serif;
 		font-size: 1.0625rem;
-		font-weight: 500;
-		line-height: 1.45;
+		line-height: 1.5;
 	}
 
 	.vf :focus-visible {
@@ -509,9 +557,10 @@
 
 	/* ---- top */
 	.top {
-		display: flex;
+		display: grid;
+		grid-template-columns: 1fr auto 1fr;
 		align-items: center;
-		gap: 1rem clamp(1rem, 3vw, 2.5rem);
+		gap: 0.75rem 1.5rem;
 		padding: 1rem clamp(2.75rem, 4vw, 3.5rem) 0 clamp(1rem, 3vw, 2.5rem);
 	}
 
@@ -526,9 +575,11 @@
 	}
 
 	h1 {
-		font-size: 1.375rem;
-		font-weight: 800;
-		letter-spacing: -0.02em;
+		font-family: var(--display);
+		font-size: 1.75rem;
+		font-weight: 900;
+		line-height: 1;
+		text-transform: uppercase;
 		white-space: nowrap;
 	}
 
@@ -538,27 +589,34 @@
 
 	.bands {
 		display: flex;
-		margin-left: auto;
-		border: 0.0625rem solid rgb(245 243 238 / 0.4);
-		border-radius: 0.5rem;
-		background-color: rgb(8 8 10 / 0.45);
-		backdrop-filter: blur(0.75rem);
+		gap: 0.125rem;
+		padding: 0.1875rem;
+		border: 0.0625rem solid var(--line);
+		border-radius: 999px;
+		background-color: rgb(8 8 10 / 0.5);
+		backdrop-filter: blur(1rem);
 	}
 
 	.bands button {
-		display: grid;
-		justify-items: start;
-		padding: 0.4375rem 0.875rem;
-		border-radius: 0.4375rem;
+		display: flex;
+		align-items: baseline;
+		gap: 0.5rem;
+		padding: 0.5rem 1.125rem;
+		border-radius: 999px;
+		font-family: var(--display);
+		font-size: 1.25rem;
 		font-weight: 800;
-		line-height: 1.15;
+		line-height: 1.1;
+		text-transform: uppercase;
+		white-space: nowrap;
 	}
 
 	.bands small {
 		font-family: var(--mono);
 		font-size: 0.6875rem;
 		font-weight: 400;
-		opacity: 0.75;
+		text-transform: none;
+		opacity: 0.8;
 	}
 
 	.bands button:hover {
@@ -571,15 +629,17 @@
 	}
 
 	.vol {
+		justify-self: end;
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
 		font-family: var(--mono);
 		font-size: 0.75rem;
+		text-transform: uppercase;
 	}
 
 	.vol input {
-		width: 5.5rem;
+		width: 6rem;
 		accent-color: var(--ink);
 	}
 
@@ -588,51 +648,111 @@
 		display: grid;
 		align-items: center;
 		min-height: 0;
-		padding: 1rem clamp(2.75rem, 5vw, 5rem) 1rem clamp(1rem, 5vw, 5rem);
+		padding: 1rem clamp(2.75rem, 6vw, 6rem) 1rem clamp(1rem, 6vw, 6rem);
 	}
 
-	.station {
+	.stage {
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr);
 		align-items: center;
-		gap: clamp(1.25rem, 4vw, 4rem);
+		gap: clamp(1.5rem, 5vw, 5rem);
 		min-height: 0;
 	}
 
-	.cover {
-		display: block;
-		width: clamp(9rem, 26vw, 22rem);
-		height: auto;
-		max-height: 52svh;
+	.stage.wide {
+		grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+	}
+
+	.stage.solo {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	/* The record on air: the cover as a disc, the spectrum as its halo. */
+	.disc {
+		position: relative;
+		width: min(38vw, 56svh, 30rem);
 		aspect-ratio: 1;
-		object-fit: cover;
-		box-shadow: 0 2rem 5rem rgb(0 0 0 / 0.5);
 		transition:
 			opacity 0.3s ease,
 			filter 0.3s ease;
 	}
 
-	.cover.tall {
-		width: auto;
-		height: min(52svh, 30rem);
-		aspect-ratio: 3 / 4;
-		object-position: top;
+	.disc canvas {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
 	}
 
-	.cover.dim {
-		opacity: 0.35;
-		filter: grayscale(1) blur(0.125rem);
+	.disc img {
+		position: absolute;
+		inset: 15%;
+		width: 70%;
+		height: 70%;
+		border-radius: 50%;
+		object-fit: cover;
+		box-shadow:
+			0 0 0 0.0625rem rgb(245 243 238 / 0.5),
+			0 1.5rem 4rem rgb(0 0 0 / 0.55);
+		animation: spin 28s linear infinite;
+		animation-play-state: paused;
+	}
+
+	.air .disc img {
+		animation-play-state: running;
+	}
+
+	.disc::after {
+		content: '';
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		width: 4.5%;
+		aspect-ratio: 1;
+		border-radius: 50%;
+		background-color: #0b0b0c;
+		box-shadow: 0 0 0 0.125rem rgb(245 243 238 / 0.6);
+		transform: translate(-50%, -50%);
+	}
+
+	.disc.dim {
+		opacity: 0.4;
+		filter: grayscale(1);
+	}
+
+	@keyframes spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	.portrait {
+		display: block;
+		width: auto;
+		height: min(54svh, 30rem);
+		aspect-ratio: 3 / 4;
+		object-fit: cover;
+		object-position: top;
+		border-radius: 0.5rem;
+		box-shadow: 0 2rem 5rem rgb(0 0 0 / 0.5);
 	}
 
 	.readout {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.625rem;
+		gap: 0.25rem 0.75rem;
 		font-family: var(--mono);
 		font-size: 0.8125rem;
 		font-weight: 500;
 		text-transform: uppercase;
 		letter-spacing: 0.04em;
+	}
+
+	.readout span + span::before {
+		content: '/';
+		margin-right: 0.75rem;
+		opacity: 0.5;
 	}
 
 	.lamp {
@@ -642,25 +762,30 @@
 		background-color: rgb(245 243 238 / 0.35);
 	}
 
+	.readout .lamp + span::before {
+		content: none;
+	}
+
 	.on .lamp {
 		background-color: var(--red);
 		box-shadow: 0 0 0.75rem var(--red);
 	}
 
 	h2 {
-		margin-top: 0.75rem;
-		font-size: clamp(2.75rem, 9vw, 8.5rem);
-		font-weight: 800;
-		letter-spacing: -0.045em;
-		line-height: 0.9;
+		margin-top: 0.5rem;
+		font-family: var(--display);
+		font-size: clamp(3.5rem, 11.5vw, 11.5rem);
+		font-weight: 900;
+		line-height: 0.84;
+		text-transform: uppercase;
 		text-wrap: balance;
 		overflow-wrap: anywhere;
 		text-shadow: 0 0.25rem 2.5rem rgb(0 0 0 / 0.35);
 	}
 
 	h2.mid {
-		font-size: clamp(2.25rem, 5.6vw, 5rem);
-		line-height: 0.96;
+		font-size: clamp(2.75rem, 7vw, 6.5rem);
+		line-height: 0.9;
 	}
 
 	h2.ghost {
@@ -686,18 +811,18 @@
 		align-items: center;
 		gap: 0.75rem 1.5rem;
 		margin-top: 1.5rem;
-		font-weight: 800;
+		font-weight: 600;
 	}
 
 	.power {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.625rem;
-		padding: 0.875rem 1.25rem;
-		border-radius: 0.5rem;
+		padding: 0.875rem 1.375rem;
+		border-radius: 999px;
 		background-color: var(--ink);
 		color: #0b0b0c;
-		font-weight: 800;
+		font-weight: 600;
 		text-decoration: none;
 	}
 
@@ -714,19 +839,12 @@
 		color: #fff;
 	}
 
-	.tv {
-		display: grid;
-		grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-		align-items: center;
-		gap: clamp(1.25rem, 4vw, 4rem);
-		min-height: 0;
-	}
-
 	.tube {
 		aspect-ratio: 16 / 9;
 		max-height: 58svh;
-		justify-self: start;
 		width: 100%;
+		overflow: hidden;
+		border-radius: 0.5rem;
 		background-color: #000;
 		box-shadow: 0 2rem 5rem rgb(0 0 0 / 0.5);
 	}
@@ -749,44 +867,75 @@
 		position: absolute;
 		left: 1rem;
 		bottom: 1rem;
-		padding: 0.75rem 1.125rem;
-		border-radius: 0.5rem;
+		padding: 0.75rem 1.25rem;
+		border-radius: 999px;
 		background-color: var(--ink);
 		color: #0b0b0c;
-		font-weight: 800;
+		font-weight: 600;
 	}
 
-	/* ---- dial */
+	/* ---- the dial: a strip of smoked glass, lit from behind */
 	.tuner {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto;
-		border-block: 0.0625rem solid rgb(245 243 238 / 0.35);
-		background-color: rgb(8 8 10 / 0.5);
-		backdrop-filter: blur(0.75rem);
+		grid-template-columns: minmax(0, 13rem) minmax(0, 1fr) minmax(0, 13rem);
+		margin: 0 clamp(2.75rem, 4vw, 3.5rem) 0 clamp(1rem, 3vw, 2.5rem);
+		overflow: hidden;
+		border: 0.0625rem solid var(--line);
+		border-radius: 1rem;
+		background-color: rgb(8 8 10 / 0.55);
+		background-image: radial-gradient(60% 140% at 50% 120%, rgb(255 180 84 / 0.22), transparent 70%);
+		backdrop-filter: blur(1rem);
+		box-shadow: inset 0 0.0625rem 0 rgb(255 255 255 / 0.12);
 	}
 
 	.step {
-		display: grid;
-		place-items: center;
-		width: 3.25rem;
+		display: flex;
+		align-items: center;
+		gap: 0.625rem;
+		min-width: 0;
+		padding: 0 1rem;
+		font-family: var(--mono);
+		font-size: 0.75rem;
+		text-align: left;
+		text-transform: uppercase;
+		color: var(--soft);
 	}
 
-	.step:hover {
-		background-color: rgb(245 243 238 / 0.12);
+	.step.next {
+		justify-content: flex-end;
+		text-align: right;
 	}
 
-	.step:last-child {
-		margin-right: 1.75rem;
+	.step span {
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+
+	.step svg {
+		flex: none;
+		color: var(--ink);
+	}
+
+	.step:hover:not(:disabled) {
+		background-color: rgb(245 243 238 / 0.1);
+		color: var(--ink);
+	}
+
+	.step:disabled {
+		opacity: 0.4;
+		cursor: default;
 	}
 
 	.dial {
 		position: relative;
-		height: 6.5rem;
+		height: 7.5rem;
 		overflow: hidden;
-		border-inline: 0.0625rem solid rgb(245 243 238 / 0.35);
+		border-inline: 0.0625rem solid var(--line);
 		cursor: grab;
 		touch-action: none;
 		user-select: none;
+		mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
 	}
 
 	.dial.dragging {
@@ -807,9 +956,9 @@
 
 	.tick {
 		position: absolute;
-		bottom: 0.5rem;
+		bottom: 0.625rem;
 		padding-left: 0.3125rem;
-		border-left: 0.0625rem solid rgb(245 243 238 / 0.4);
+		border-left: 0.0625rem solid rgb(245 243 238 / 0.35);
 		font-family: var(--mono);
 		font-size: 0.6875rem;
 		line-height: 1.6;
@@ -819,43 +968,43 @@
 	}
 
 	.tick.year {
-		padding-top: 1rem;
-		border-left-color: var(--ink);
-		color: var(--ink);
+		padding-top: 1.125rem;
+		border-left-color: var(--amber);
+		color: var(--amber);
 		font-weight: 500;
 	}
 
+	/* Marks rise as they near the needle, like a lens over the scale. */
 	.mark {
+		--near: 0;
 		position: absolute;
-		top: 1rem;
+		top: 1.125rem;
 		width: 0.1875rem;
-		height: 2.25rem;
+		height: calc(1.5rem + var(--near) * 1.75rem);
 		margin-left: -0.09375rem;
+		border-radius: 0.125rem;
 		background-color: var(--ink);
+		opacity: calc(0.45 + var(--near) * 0.55);
 	}
 
 	.mark.here {
 		background-color: var(--red);
-		box-shadow: 0 0 0.75rem var(--red);
+		box-shadow: 0 0 1rem var(--red);
 	}
 
 	.mark em {
 		position: absolute;
-		top: 2.75rem;
+		top: 3.75rem;
 		left: 50%;
+		max-width: 8.5rem;
+		overflow: hidden;
 		font-family: var(--mono);
 		font-size: 0.75rem;
 		font-style: normal;
 		white-space: nowrap;
-		color: var(--soft);
-		transform: translateX(-50%);
-		max-width: 8.5rem;
-		overflow: hidden;
 		text-overflow: ellipsis;
-	}
-
-	.mark.here em {
 		color: var(--ink);
+		transform: translateX(-50%);
 	}
 
 	.needle {
@@ -866,6 +1015,7 @@
 		width: 0.125rem;
 		margin-left: -0.0625rem;
 		background-color: var(--red);
+		box-shadow: 0 0 0.75rem rgb(255 74 58 / 0.7);
 		pointer-events: none;
 	}
 
@@ -890,6 +1040,44 @@
 		color: var(--soft);
 	}
 
+	/* Short, wide screens (a phone on its side, a small laptop). */
+	@media (max-height: 44rem) and (min-width: 52.01rem) {
+		h2 {
+			font-size: clamp(3rem, 15svh, 7rem);
+		}
+
+		h2.mid {
+			font-size: clamp(2.25rem, 10svh, 4.5rem);
+		}
+
+		.dial {
+			height: 5.5rem;
+		}
+
+		.detail,
+		.say {
+			font-size: 1.0625rem;
+		}
+	}
+
+	@media (max-width: 64rem) {
+		.top {
+			grid-template-columns: 1fr auto;
+		}
+
+		.vol {
+			display: none;
+		}
+
+		.tuner {
+			grid-template-columns: auto minmax(0, 1fr) auto;
+		}
+
+		.step span {
+			display: none;
+		}
+	}
+
 	@media (max-width: 52rem) {
 		.vf {
 			height: auto;
@@ -897,45 +1085,51 @@
 		}
 
 		.top {
-			flex-wrap: wrap;
-		}
-
-		.vol {
-			display: none;
+			grid-template-columns: minmax(0, 1fr);
 		}
 
 		.bands {
-			order: 3;
-			width: 100%;
-			margin-left: 0;
+			justify-self: stretch;
 		}
 
 		.bands button {
 			flex: 1;
-			padding-inline: 0.5rem;
+			flex-direction: column;
+			align-items: center;
+			gap: 0;
+			padding: 0.375rem 0.25rem;
 		}
 
-		.station,
-		.tv {
+		.stage,
+		.stage.wide {
 			grid-template-columns: minmax(0, 1fr);
 		}
 
-		.cover {
-			width: min(58vw, 15rem);
+		.disc {
+			width: min(78vw, 22rem);
+			margin-inline: auto;
 		}
 
-		.cover.tall {
-			height: 15rem;
+		.portrait {
+			height: 16rem;
 		}
 
 		.display {
 			padding-block: 1.5rem;
 		}
+
+		h2 {
+			font-size: clamp(3.25rem, 17vw, 7rem);
+		}
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.cover {
+		.disc {
 			transition: none;
+		}
+
+		.disc img {
+			animation: none;
 		}
 	}
 </style>
