@@ -16,6 +16,9 @@ class Player {
 	#context: AudioContext | null = null;
 	#analyser: AnalyserNode | null = null;
 	#bins: Uint8Array<ArrayBuffer> | null = null;
+	// A second, faster ear for the kick drum: finer bins and almost no smoothing.
+	#kick: AnalyserNode | null = null;
+	#kickBins: Uint8Array<ArrayBuffer> | null = null;
 
 	#ensure(): HTMLAudioElement {
 		if (this.#audio) return this.#audio;
@@ -109,11 +112,18 @@ class Player {
 			const analyser = context.createAnalyser();
 			analyser.fftSize = 256;
 			analyser.smoothingTimeConstant = 0.82;
-			context.createMediaElementSource(audio).connect(analyser);
+			const source = context.createMediaElementSource(audio);
+			source.connect(analyser);
 			analyser.connect(context.destination);
+			const kick = context.createAnalyser();
+			kick.fftSize = 1024;
+			kick.smoothingTimeConstant = 0.25;
+			source.connect(kick);
 			this.#context = context;
 			this.#analyser = analyser;
 			this.#bins = new Uint8Array(analyser.frequencyBinCount);
+			this.#kick = kick;
+			this.#kickBins = new Uint8Array(kick.frequencyBinCount);
 		} catch {
 			// No Web Audio: playback still works, visuals fall back to idle.
 		}
@@ -140,6 +150,18 @@ class Player {
 			count++;
 		}
 		return count ? sum / count / 255 : 0;
+	}
+
+	// How hard the kick drum and the bass are hitting right now, 0 to 1:
+	// roughly 40 to 170 Hz, read fast enough to find the beat. -1 when the
+	// signal cannot be read at all.
+	kick(): number {
+		if (!this.#kick || !this.#kickBins) return -1;
+		if (!this.playing) return 0;
+		this.#kick.getByteFrequencyData(this.#kickBins);
+		let sum = 0;
+		for (let i = 1; i <= 4; i++) sum += this.#kickBins[i];
+		return sum / 4 / 255;
 	}
 
 	// The current spectrum as `size` bars, 0 to 1 each.
