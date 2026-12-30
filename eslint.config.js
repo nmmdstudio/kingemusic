@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint';
 
 /** @type {import('eslint').Linter.Config[]} */
 export default tseslint.config(
-	{ ignores: ['.svelte-kit', 'build', 'node_modules'] },
+	{ ignores: ['.svelte-kit', 'build', 'node_modules', '.taste-skill', '.vercel'] },
 	js.configs.recommended,
 	...tseslint.configs.recommended,
 	...eslintPluginSvelte.configs['flat/recommended'],
@@ -19,12 +19,19 @@ export default tseslint.config(
 		}
 	},
 	{
-		files: ['**/*.svelte'],
+		files: ['**/*.svelte', '**/*.svelte.ts'],
 		languageOptions: {
 			parserOptions: {
 				parser: tseslint.parser,
 				extraFileExtensions: ['.svelte']
 			}
+		}
+	},
+	{
+		// This is a one-page site: every link is either an in-page anchor or an
+		// external profile, so there are no internal routes to resolve().
+		rules: {
+			'svelte/no-navigation-without-resolve': ['error', { ignoreLinks: true }]
 		}
 	}
 );

@@ -1,64 +1,80 @@
 @import 'tailwindcss';
 
-@theme {
-	--font-inter: 'Inter', Arial, Helvetica, sans-serif;
-	--font-darker-grotesque: 'Darker Grotesque', Arial, sans-serif;
-	--font-bricolage: 'Bricolage Grotesque', Arial, Helvetica, sans-serif;
-	--font-serif-display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
-	--font-six-caps: 'Six Caps', 'Arial Narrow', Arial, sans-serif;
+/* King E — design tokens.
+   One ground, one ink, one accent. The red and the yellow come from his own
+   poster; the hero grounds are sampled from each cover (see data/site.ts). */
+:root {
+	--bg: #0e0d0c;
+	--surface: #1b1917;
+	--ink: #ecebe6;
+	--muted: #a8a091;
+	--accent: #c8140f;
+	--accent-ink: #f4f4f2;
+	--field-red: #b3110d;
+	--field-red-ink: #f4f4f2;
+	--field-yellow: #f6b90f;
+	--paper: #ecebe6;
+	--paper-ink: #15100a;
+	--paper-muted: #5d554a;
 
-	--animate-slow-spin: spin 7s linear infinite;
-	--animate-marquee: marquee 45s linear infinite;
+	--font: 'Epilogue', 'Helvetica Neue', Arial, sans-serif;
 
-	@keyframes marquee {
-		from {
-			transform: translateX(0%);
-		}
-		to {
-			transform: translateX(-50%);
-		}
-	}
+	--step-small: clamp(0.8125rem, 0.79rem + 0.1vw, 0.875rem);
+	--step-body: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
+	--step-lead: clamp(1.25rem, 1.1rem + 0.7vw, 1.625rem);
+	--step-head: clamp(2.5rem, 1.2rem + 5vw, 5.5rem);
+	--step-display: min(23vw, 44svh);
+
+	--margin: clamp(1rem, 2.2vw, 2rem);
+	--gutter: clamp(1rem, 2vw, 2rem);
+	--section-gap: clamp(6rem, 12vw, 12.5rem);
+	--header-h: 4rem;
+	--player-h: 0px;
+
+	--ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-html,
-body {
-	--nav-h: calc(7.125rem + env(safe-area-inset-top, 0rem));
-	background-color: #0f0f10;
+:root.has-player {
+	--player-h: 5rem;
+}
+
+html {
+	background-color: var(--bg);
 	color-scheme: dark;
 	-webkit-tap-highlight-color: transparent;
-	scrollbar-width: thin;
-	scrollbar-color: rgba(255, 255, 255, 0.22) #0f0f10;
-}
-
-@media (min-width: 48rem) {
-	html,
-	body {
-		--nav-h: 9.5rem;
-	}
-}
-
-::-webkit-scrollbar {
-	width: 0.375rem;
-	height: 0.375rem;
-}
-
-::-webkit-scrollbar-track {
-	background: #0f0f10;
-}
-
-::-webkit-scrollbar-thumb {
-	background: rgba(255, 255, 255, 0.2);
-	border-radius: 9999rem;
-}
-
-::-webkit-scrollbar-thumb:hover {
-	background: rgba(255, 255, 255, 0.38);
+	scroll-padding-top: var(--header-h);
 }
 
 body {
-	color: #f2f2f2;
-	font-family: var(--font-inter);
-	overscroll-behavior-y: none;
+	margin: 0;
+	background-color: var(--bg);
+	color: var(--ink);
+	font-family: var(--font);
+	font-size: var(--step-body);
+	font-weight: 400;
+	line-height: 1.5;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3 {
+	margin: 0;
+	font-weight: 900;
+	letter-spacing: -0.04em;
+	line-height: 0.9;
+	text-wrap: balance;
+}
+
+p {
+	margin: 0;
+	text-wrap: pretty;
+}
+
+a {
+	color: inherit;
 }
 
 button,
@@ -67,93 +83,95 @@ a {
 }
 
 ::selection {
-	background-color: #ffffff;
-	color: #111111;
+	background-color: var(--field-yellow);
+	color: var(--paper-ink);
 }
 
 :focus-visible {
-	outline: 0.09375rem solid rgba(255, 255, 255, 0.72);
+	outline: 0.125rem solid currentColor;
 	outline-offset: 0.1875rem;
 }
 
-/* Tasteful scoped film grain for dark architectural backdrops (sits behind
-   artwork, photos, 3D sculpture, and UI controls rather than muddying them). */
-.surface-grain {
-	background-image: url('/images/grain-tile.png');
-	background-size: 8rem;
-	pointer-events: none;
-}
-
-/* Architectural section frame: distinct double-hairline perimeter framing
-   every room into one cohesive gallery blueprint (tighter inset on mobile). */
-.section-frame {
-	position: relative;
-}
-
-.section-frame::before {
-	content: '';
+.visually-hidden {
 	position: absolute;
-	inset: 0.5rem;
-	border: 0.0625rem solid rgba(200, 200, 200, 0.34);
-	border-radius: 0.625rem;
-	pointer-events: none;
-	z-index: 40;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+	border: 0;
 }
 
-.section-frame::after {
-	content: '';
-	position: absolute;
-	inset: 0.8125rem;
-	border: 0.0625rem solid rgba(255, 255, 255, 0.06);
-	border-radius: 0.375rem;
-	pointer-events: none;
-	z-index: 40;
-}
-
-@media (min-width: 48rem) {
-	.section-frame::before {
-		inset: 0.875rem;
-	}
-
-	.section-frame::after {
-		inset: 1.375rem;
-	}
-}
-
-/* Entrance motion: children with .reveal fade/slide up when their section
-   gets .in-view (toggled by +page.svelte). Uses `translate`, so never combine
-   .reveal with Tailwind translate utilities. */
-.reveal {
-	opacity: 0;
-	translate: 0 1.625rem;
+/* One button shape for the whole page: flat, square-cornered. */
+.btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.625rem;
+	min-height: 3.25rem;
+	padding: 0.5rem 1.5rem;
+	border: 0;
+	border-radius: 0;
+	background-color: var(--btn-bg, var(--accent));
+	color: var(--btn-ink, var(--accent-ink));
+	font: inherit;
+	font-size: var(--step-body);
+	font-weight: 500;
+	line-height: 1.1;
+	text-decoration: none;
+	cursor: pointer;
 	transition:
-		opacity 0.55s ease,
-		translate 0.55s cubic-bezier(0.22, 1, 0.36, 1);
-	transition-delay: var(--rd, 0ms);
+		transform 0.25s var(--ease-out),
+		background-color 0.2s ease,
+		color 0.2s ease;
 }
 
-.in-view .reveal {
-	opacity: 1;
-	translate: 0 0;
+.btn:hover {
+	transform: translateY(-0.125rem);
 }
 
-/* Opacity-only entrance, safe for elements that use Tailwind translate
-   utilities (e.g. centered absolutes). */
-.reveal-fade {
-	opacity: 0;
-	transition: opacity 0.7s ease;
-	transition-delay: var(--rd, 0ms);
+.btn:active {
+	transform: translateY(0.0625rem) scale(0.985);
 }
 
-.in-view .reveal-fade {
-	opacity: 1;
+.text-link {
+	text-decoration: underline;
+	text-decoration-thickness: 0.09375rem;
+	text-underline-offset: 0.2em;
+	transition: text-underline-offset 0.2s ease;
+}
+
+.text-link:hover {
+	text-underline-offset: 0.36em;
+}
+
+/* Entrances: parts of a section rise as it enters. Content is only hidden
+   when scripting is on (html.js), and is shown regardless after a timeout. */
+@media (prefers-reduced-motion: no-preference) {
+	html.js [data-rise] {
+		opacity: 0;
+		transform: translateY(1.5rem);
+	}
+
+	html.js [data-rise].is-in,
+	html.js.rise-all [data-rise] {
+		opacity: 1;
+		transform: none;
+		transition:
+			opacity 0.6s ease,
+			transform 0.7s var(--ease-out);
+		transition-delay: calc(var(--i, 0) * 70ms);
+	}
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.reveal,
-	.reveal-fade {
-		opacity: 1;
-		translate: 0 0;
-		transition: none;
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		scroll-behavior: auto !important;
 	}
 }
