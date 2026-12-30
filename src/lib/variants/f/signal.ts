@@ -40,20 +40,21 @@ void main(){
 
 	vec3 col = mix(u_a, u_b, smoothstep(0.25, 0.75, f));
 	col = mix(col, u_c, smoothstep(0.4, 1.0, length(r)) * 0.75);
-	col *= 0.3 + 0.5 * f + u_level * 0.22;
+	col *= 0.16 + 0.5 * f * f + u_level * 0.2;
 
 	// the carrier wave: faint scan bands that brighten with the music
 	col += u_level * 0.02 * (sin(uv.y * u_res.y * 0.6 + u_time * 9.0) * 0.5 + 0.5);
 
-	// keep the field dark enough for white type to sit on it
+	// keep the field dark: it is the glow behind a radio, not a poster
 	float luma = dot(col, vec3(0.299, 0.587, 0.114));
-	col *= min(1.0, 0.42 / max(luma, 0.001));
+	col *= min(1.0, (0.17 + u_level * 0.07) / max(luma, 0.001));
 
-	col *= mix(0.5, 1.0, smoothstep(1.3, 0.2, length(p)));
+	// the light falls off towards the corners
+	col *= mix(0.22, 1.0, smoothstep(1.25, 0.15, length(p * vec2(0.82, 1.0))));
 
 	float g = hash(gl_FragCoord.xy + fract(u_time) * 97.0);
 	col = mix(col, vec3(g) * 0.5, u_snow * 0.6);
-	col += (g - 0.5) * 0.03;
+	col += (g - 0.5) * 0.045;
 	gl_FragColor = vec4(col, 1.0);
 }`;
 

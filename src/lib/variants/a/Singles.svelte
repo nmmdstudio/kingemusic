@@ -247,8 +247,8 @@
 		margin-bottom: 0.5rem;
 		color: var(--muted);
 		font-size: var(--step-lead);
-		font-weight: 500;
-		letter-spacing: -0.01em;
+		font-weight: 400;
+		letter-spacing: 0.02em;
 		line-height: 1.2;
 	}
 

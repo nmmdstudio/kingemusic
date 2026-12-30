@@ -95,7 +95,7 @@
 
 	h2 {
 		font-size: var(--step-head);
-		line-height: 0.9;
+		line-height: 0.96;
 	}
 
 	.where {

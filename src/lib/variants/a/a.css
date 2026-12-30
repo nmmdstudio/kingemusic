@@ -15,13 +15,16 @@
 	--paper-ink: #15100a;
 	--paper-muted: #5d554a;
 
-	--font: 'Epilogue', 'Helvetica Neue', Arial, sans-serif;
+	/* A concert poster: one tall condensed face for the names, one clean
+	   grotesque for everything you read. */
+	--display: 'Anton', 'Arial Narrow', Impact, sans-serif;
+	--font: 'Instrument Sans', 'Helvetica Neue', Arial, sans-serif;
 
 	--step-small: clamp(0.8125rem, 0.79rem + 0.1vw, 0.875rem);
 	--step-body: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
 	--step-lead: clamp(1.25rem, 1.1rem + 0.7vw, 1.625rem);
-	--step-head: clamp(2.5rem, 1.2rem + 5vw, 5.5rem);
-	--step-display: min(23vw, 44svh);
+	--step-head: clamp(2.75rem, 1.3rem + 6vw, 7.25rem);
+	--step-display: min(32vw, 54svh);
 
 	--margin: clamp(1rem, 2.2vw, 2rem);
 	--gutter: clamp(1rem, 2vw, 2rem);
@@ -45,12 +48,24 @@
 	--player-h: 5rem;
 }
 
-.va :is(h1, h2, h3) {
+/* :where keeps this light, so a component can restyle its own headings */
+:where(.va) :is(h1, h2, h3) {
 	margin: 0;
-	font-weight: 900;
-	letter-spacing: -0.04em;
-	line-height: 0.9;
+	font-family: var(--display);
+	font-weight: 400;
+	letter-spacing: -0.005em;
+	line-height: 0.96;
+	text-transform: uppercase;
 	text-wrap: balance;
+}
+
+/* Bars that float over the page are smoked glass with a little grain. */
+.va .glass {
+	background-color: color-mix(in srgb, var(--glass, var(--bg)) 72%, transparent);
+	background-image: var(--grain);
+	background-size: 15rem;
+	backdrop-filter: blur(1.25rem) saturate(1.5);
+	-webkit-backdrop-filter: blur(1.25rem) saturate(1.5);
 }
 
 .va p {

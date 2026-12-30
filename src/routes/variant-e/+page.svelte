@@ -16,6 +16,7 @@
 	import { player } from '$lib/player.svelte';
 	import { pageTheme } from '$lib/page-theme';
 	import VariantSwitch from '$lib/VariantSwitch.svelte';
+	import Grain from '$lib/Grain.svelte';
 
 	// King E OS: the site is a desktop and each part of it is an app.
 	type AppId = 'music' | 'videos' | 'mission' | 'photos' | 'contact' | 'trash';
@@ -439,6 +440,7 @@
 </div>
 
 <VariantSwitch current="e" />
+<Grain ink strength={0.4} />
 
 <style>
 	.ve {
@@ -539,7 +541,10 @@
 		height: 2.75rem;
 		padding: 0 2.75rem 0 0.875rem;
 		border-bottom: var(--line);
-		background-color: var(--cream);
+		/* frosted, so windows dragged under it stay faintly visible */
+		background-color: rgb(255 253 243 / 0.8);
+		backdrop-filter: blur(0.75rem) saturate(1.4);
+		-webkit-backdrop-filter: blur(0.75rem) saturate(1.4);
 	}
 
 	.menubar img {

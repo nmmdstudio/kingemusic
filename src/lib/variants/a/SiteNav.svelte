@@ -21,6 +21,7 @@
 <header
 	class="bar"
 	class:is-solid={!overHero || open}
+	class:glass={!overHero && !open}
 	style="--bar-ink: {overHero && !open ? ink : 'var(--ink)'}; --bar-ground: {overHero && !open
 		? ground
 		: 'var(--bg)'};"
@@ -81,6 +82,11 @@
 
 	.bar.is-solid {
 		background-color: var(--bg);
+	}
+
+	/* past the hero the bar is glass: the page blurs as it passes under */
+	.bar.is-solid:global(.glass) {
+		background-color: color-mix(in srgb, var(--bg) 70%, transparent);
 	}
 
 	.mark {
@@ -190,10 +196,11 @@
 
 	.panel nav a {
 		padding-block: 0.375rem;
+		font-family: var(--display);
 		font-size: var(--step-head);
-		font-weight: 900;
-		letter-spacing: -0.04em;
-		line-height: 1.05;
+		font-weight: 400;
+		line-height: 1.08;
+		text-transform: uppercase;
 		text-decoration: none;
 	}
 

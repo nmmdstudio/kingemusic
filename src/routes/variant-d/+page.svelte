@@ -68,7 +68,7 @@
 	}
 
 	onMount(() => {
-		const restoreTheme = pageTheme('#2a2622');
+		const restoreTheme = pageTheme('#e9e2cf');
 		const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		const onClick = (e: MouseEvent) => {
 			const link = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[href^="#"]');
@@ -413,9 +413,12 @@
 		--body: 'Source Serif 4', Georgia, 'Times New Roman', serif;
 		--head: 'Playfair Display', Georgia, serif;
 		--label: 'Libre Franklin', 'Helvetica Neue', Arial, sans-serif;
-		padding: clamp(0rem, 2.2vw, 2.25rem) clamp(0rem, 2.2vw, 2.25rem) clamp(0rem, 3vw, 3rem);
-		background-color: #2a2622;
-		background-image: radial-gradient(120% 60rem at 50% 0, #3a342d, #1f1c19);
+		/* The whole page is newsprint: off-white stock that is not quite even,
+		   with grain and long fibres in it. No desk, no folds. */
+		position: relative;
+		background-color: var(--paper);
+		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='900'%3E%3Cfilter id='m' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.45  0 0 0 0 0.33  0 0 0 0 0.14  0 0 0 0.42 -0.14'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E");
+		background-size: 56rem;
 		color: var(--ink);
 		color-scheme: light;
 		font-family: var(--body);
@@ -425,6 +428,27 @@
 
 	.vd.has-ticker {
 		padding-bottom: 4rem;
+	}
+
+	.vd::before,
+	.vd::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: 2;
+		pointer-events: none;
+	}
+
+	/* grain */
+	.vd::before {
+		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.24  0 0 0 0 0.18  0 0 0 0 0.1  0 0 0 0.9 -0.28'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+		opacity: 0.46;
+	}
+
+	/* fibres, lying along the grain of the sheet */
+	.vd::after {
+		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='400'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.008 0.55' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.3  0 0 0 0 0.22  0 0 0 0 0.1  0 0 0 0.7 -0.3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+		opacity: 0.26;
 	}
 
 	.vd :global(::selection) {
@@ -492,57 +516,14 @@
 		transform: none;
 	}
 
-	/* The sheet of newsprint: off-white stock with grain, long fibres, a fold
-	   down the middle and across, and edges that have started to yellow. */
+	/* The printed area: a broadsheet's width, centred on the stock. The ink
+	   has bled a hair into the paper. */
 	.sheet {
 		position: relative;
 		max-width: 92rem;
 		margin-inline: auto;
-		padding: 0 clamp(1rem, 3.2vw, 3rem);
-		background-color: var(--paper);
-		background-image:
-			linear-gradient(
-				90deg,
-				transparent calc(50% - 5rem),
-				rgb(60 45 20 / 0.05) calc(50% - 0.0625rem),
-				rgb(255 252 240 / 0.5) 50%,
-				transparent calc(50% + 3rem)
-			),
-			repeating-linear-gradient(
-				180deg,
-				transparent 0 61.9rem,
-				rgb(60 45 20 / 0.1) 61.9rem 61.96rem,
-				rgb(255 252 240 / 0.55) 61.96rem 62.06rem,
-				transparent 62.06rem 66rem
-			);
-		box-shadow:
-			inset 0 0 5rem rgb(140 105 50 / 0.2),
-			inset 0 0 0.75rem rgb(120 90 40 / 0.18),
-			0.3125rem 0.375rem 0 -0.0625rem #ddd5c1,
-			0.625rem 0.75rem 0 -0.125rem #cfc6b0,
-			0 2.5rem 5rem rgb(0 0 0 / 0.55);
+		padding: clamp(0.5rem, 1.6vw, 1.5rem) clamp(1rem, 3.2vw, 3rem) 0;
 		text-shadow: 0 0 0.03125rem rgb(26 23 18 / 0.45);
-	}
-
-	.sheet::before,
-	.sheet::after {
-		content: '';
-		position: absolute;
-		inset: 0;
-		z-index: 2;
-		pointer-events: none;
-	}
-
-	/* grain */
-	.sheet::before {
-		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.24  0 0 0 0 0.18  0 0 0 0 0.1  0 0 0 0.9 -0.28'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-		opacity: 0.4;
-	}
-
-	/* fibres */
-	.sheet::after {
-		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='400'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.008 0.55' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.3  0 0 0 0 0.22  0 0 0 0 0.1  0 0 0 0.7 -0.3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
-		opacity: 0.22;
 	}
 
 	.folio {
@@ -1286,7 +1267,11 @@
 		gap: 1rem;
 		padding: 0.625rem clamp(1rem, 4vw, 3.5rem);
 		padding-right: clamp(2.75rem, 4vw, 3.5rem);
-		background-color: var(--ink);
+		background-color: color-mix(in srgb, var(--ink) 84%, transparent);
+		background-image: var(--grain);
+		background-size: 15rem;
+		backdrop-filter: blur(0.875rem) saturate(1.4);
+		-webkit-backdrop-filter: blur(0.875rem) saturate(1.4);
 		color: var(--paper);
 		font-family: var(--label);
 		font-size: 0.9375rem;
@@ -1385,12 +1370,6 @@
 	}
 
 	@media (max-width: 44rem) {
-		.sheet {
-			box-shadow:
-				inset 0 0 3rem rgb(140 105 50 / 0.2),
-				inset 0 0 0.5rem rgb(120 90 40 / 0.18);
-		}
-
 		.dateline span:nth-child(2) {
 			display: none;
 		}

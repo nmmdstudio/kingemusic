@@ -16,11 +16,12 @@
 	import { player } from '$lib/player.svelte';
 	import { pageTheme } from '$lib/page-theme';
 	import VariantSwitch from '$lib/VariantSwitch.svelte';
-	import { createWorld, type World } from '$lib/variants/b/world';
+	import { createWorld, type CityData, type World } from '$lib/variants/b/world';
+	import { distanceToBengaluru, type Away } from '$lib/variants/b/distance';
 
-	// Oldest first: the ring road starts in August 2022 and runs to the newest
-	// single, then past three places: the drive-in, the rest stop and the
-	// milestone where you can book him.
+	// Oldest first: the lap of Koramangala starts in August 2022 and runs to
+	// the newest single, then past three places: the drive-in, the rest stop
+	// and the milestone where you can book him.
 	const tracks: Track[] = [...catalog].reverse();
 	const years = [...new Set(tracks.map((t) => t.year))].map((year) => ({
 		year,
@@ -41,7 +42,7 @@
 			go: 'Pull over and read',
 			image: `${base}${mission[0].image}`
 		},
-		{ id: 'contact', name: 'Bengaluru 0 km', line: 'Book King E', go: 'Stop and book him' }
+		{ id: 'contact', name: 'Bengaluru', line: 'Book King E', go: 'Stop and book him' }
 	];
 
 	let stageEl: HTMLElement;
@@ -60,6 +61,12 @@
 	let at = $state<string | null>(null);
 	let screen = $state(0);
 	let screenOn = $state(false);
+	let day = $state(false);
+	let road = $state('');
+	let credit = $state('');
+	// How far the visitor is from Bengaluru: the milestone counts it.
+	let away = $state<Away | null>(null);
+	const km = $derived(away ? away.km.toLocaleString('en-IN') : '0');
 
 	const track = $derived(tracks[active]);
 	const here = $derived(places.find((p) => p.id === at));
@@ -82,6 +89,11 @@
 	function setAutopilot(on: boolean) {
 		autopilot = on;
 		world?.setAutopilot(on);
+	}
+
+	function setDay(on: boolean) {
+		day = on;
+		world?.setDay(on);
 	}
 
 	function start(ride: boolean) {
@@ -142,34 +154,57 @@
 		const restoreTheme = pageTheme('#07080c');
 		let raf = 0;
 		let inView = true;
+		let onStage = true;
 
-		try {
-			world = createWorld(
-				canvas,
-				tracks.map((t) => ({ title: t.title, year: t.year, cover: base + t.cover })),
-				places,
-				{
-					onNear: (i) => {
-						active = i;
-						if (radio && started) void player.play(tracks[i]);
-					},
-					onPlace: (id) => (at = id),
-					reducedMotion: calm()
-				}
-			);
-			ready = true;
-		} catch {
-			flat = true;
-		}
+		let gone = false;
+		fetch(`${base}/variant-b/koramangala.json`)
+			.then((res) => {
+				if (!res.ok) throw new Error('no map');
+				return res.json() as Promise<CityData>;
+			})
+			.then((city) => {
+				if (gone) return;
+				world = createWorld(
+					canvas,
+					city,
+					tracks.map((t) => ({ title: t.title, year: t.year, cover: base + t.cover })),
+					places,
+					{
+						onNear: (i) => {
+							active = i;
+							if (radio && started) void player.play(tracks[i]);
+						},
+						onPlace: (id) => (at = id),
+						reducedMotion: calm(),
+						day,
+						light: window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 700
+					}
+				);
+				world.setDistance(away?.km ?? null);
+				world.setRunning(onStage);
+				credit = city.credit;
+				ready = true;
+			})
+			.catch(() => {
+				// no map or no WebGL: the city becomes a plain list
+				flat = true;
+			});
+
+		void distanceToBengaluru().then((found) => {
+			if (gone || !found) return;
+			away = found;
+			world?.setDistance(found.km);
+		});
 
 		const tick = () => {
 			raf = requestAnimationFrame(tick);
 			if (!world || !inView) return;
 			world.pulse(player.level('low'));
 			kmh = Math.round(world.speed());
+			road = world.road();
 			if (mapEl) {
 				const size = mapEl.clientWidth;
-				const dpr = Math.min(window.devicePixelRatio || 1, 2);
+				const dpr = Math.min(window.devicePixelRatio || 1, 3);
 				if (mapEl.width !== Math.round(size * dpr)) mapEl.width = mapEl.height = Math.round(size * dpr);
 				const ctx = mapEl.getContext('2d')!;
 				ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -224,7 +259,8 @@
 		const io = new IntersectionObserver(
 			([entry]) => {
 				inView = entry.intersectionRatio > 0.5;
-				world?.setRunning(entry.isIntersecting);
+				onStage = entry.isIntersecting;
+				world?.setRunning(onStage);
 				if (!inView) release();
 			},
 			{ threshold: [0, 0.5, 1] }
@@ -232,16 +268,15 @@
 		io.observe(stageEl);
 
 		const onResize = () => world?.resize();
-		if (world) {
-			raf = requestAnimationFrame(tick);
-			window.addEventListener('resize', onResize);
-			window.addEventListener('keydown', onKey);
-			window.addEventListener('keyup', onKey);
-			window.addEventListener('blur', release);
-		}
+		raf = requestAnimationFrame(tick);
+		window.addEventListener('resize', onResize);
+		window.addEventListener('keydown', onKey);
+		window.addEventListener('keyup', onKey);
+		window.addEventListener('blur', release);
 		document.addEventListener('click', onClick);
 
 		return () => {
+			gone = true;
 			restoreTheme();
 			cancelAnimationFrame(raf);
 			io.disconnect();
@@ -299,12 +334,12 @@
 
 	<main>
 		<!-- The city: drive it, and the billboards you pass come on the radio. -->
-		<section class="drive" class:flat class:started bind:this={stageEl} aria-label="King E's city: every single is a billboard">
+		<section class="drive" class:flat class:started class:day bind:this={stageEl} aria-label="Koramangala, Bengaluru: every King E single is a hoarding beside the road">
 			<canvas
 				bind:this={canvas}
 				class:ready
 				tabindex="-1"
-				aria-label="A night drive through a city where every King E single is a billboard"
+				aria-label="A drive through Koramangala, Bengaluru, where every King E single is a hoarding beside the road"
 			></canvas>
 
 			<header class="top">
@@ -327,8 +362,8 @@
 					<p class="kicker">{copy.what}</p>
 					<h1>King E</h1>
 					<p class="lede">
-						This is his city. Every single he has released is a billboard on the ring road. Drive past
-						one and it comes on the radio.
+						This is Koramangala, Bengaluru, built from the real map. Every single he has released is
+						a hoarding by the road. Drive past one and it comes on the radio.
 					</p>
 					{#if !flat}
 						<p class="begin">
@@ -373,21 +408,40 @@
 					<div class="gauges">
 						<canvas class="map" bind:this={mapEl} aria-hidden="true"></canvas>
 						<p class="speed"><strong>{kmh}</strong> km/h</p>
-						<button
-							type="button"
-							class="auto"
-							aria-pressed={autopilot}
-							onclick={() => setAutopilot(!autopilot)}
-							title="The car drives the ring road for you"
+						<p class="road" aria-live="polite">{road || 'Off the lap'}</p>
+						<div class="switches">
+							<button
+								type="button"
+								class="auto"
+								aria-pressed={autopilot}
+								onclick={() => setAutopilot(!autopilot)}
+								title="The car drives the lap for you"
+							>
+								<span class="lamp" aria-hidden="true"></span>
+								Autopilot
+							</button>
+							<button
+								type="button"
+								class="auto sun"
+								aria-pressed={day}
+								onclick={() => setDay(!day)}
+								title="See the city by day"
+							>
+								<span class="lamp" aria-hidden="true"></span>
+								Daytime
+							</button>
+						</div>
+						<a class="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer"
+							>© OpenStreetMap</a
 						>
-							<span class="lamp" aria-hidden="true"></span>
-							Autopilot
-						</button>
 					</div>
 
 					{#if here}
 						<div class="arrived">
-							<p><strong>{here.name}</strong> {here.line}</p>
+							<p>
+								<strong>{here.id === 'contact' ? `Bengaluru, ${km} km` : here.name}</strong>
+								{here.line}
+							</p>
 							<button type="button" onclick={park}>{here.go}</button>
 						</div>
 					{/if}
@@ -401,6 +455,15 @@
 						{@render pedal('gas', 'Accelerate', 'M3 10l5-5 5 5')}
 					</div>
 				</div>
+			{/if}
+
+			{#if credit && !flat}
+				<p class="credit" class:riding={started}>
+					Koramangala, Bengaluru. Map data ©
+					<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer"
+						>OpenStreetMap</a
+					> contributors.
+				</p>
 			{/if}
 
 			{#if flat}
@@ -523,11 +586,20 @@
 			<div class="stone" aria-hidden="true">
 				<span class="cap">King E</span>
 				<span class="place">Bengaluru</span>
-				<span class="km">0 <small>km</small></span>
+				<span class="km" class:long={km.length > 3}>{km} <small>km</small></span>
 			</div>
 			<div class="reach">
 				<h2 id="b-contact">You have arrived. Book King E.</h2>
 				<p>{copy.booking}</p>
+				{#if away}
+					<p class="far">
+						{#if away.km < 60}
+							You are in Bengaluru already, or close enough to count.
+						{:else}
+							Bengaluru is about {km} km from where you are{away.from ? `, in ${away.from}` : ''}.
+						{/if}
+					</p>
+				{/if}
 				<ul>
 					{#each socials as s (s.key)}
 						<li>
@@ -549,7 +621,13 @@
 
 	<footer>
 		<img src="{base}/images/EClan-White.png" alt={copy.label} width="109" height="30" loading="lazy" />
-		<p>© {new Date().getFullYear()} King E. Released on {copy.label}.</p>
+		<p>
+			© {new Date().getFullYear()} King E. Released on {copy.label}. The city is Koramangala, drawn
+			from
+			<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer"
+				>OpenStreetMap</a
+			> data.
+		</p>
 		<p class="by">
 			Site by {copy.studio}
 			<img src="{base}/images/nmmd-studio.png" alt="" width="24" height="22" loading="lazy" />
@@ -663,6 +741,15 @@
 
 	.drive.flat {
 		height: auto;
+	}
+
+	/* by day the sky is bright: the shade at the top thins out */
+	.drive.day::before {
+		opacity: 0.45;
+	}
+
+	.drive::before {
+		transition: opacity 0.9s ease;
 	}
 
 	/* a little night at the top edge, so the menu reads over anything that passes behind it */
@@ -973,29 +1060,84 @@
 		font-size: 0.9375rem;
 	}
 
+	/* The dashboard: one pane of smoked glass over the city. */
 	.gauges {
 		position: absolute;
 		top: 4.75rem;
 		right: clamp(2.75rem, 4vw, 3.5rem);
 		display: grid;
 		justify-items: end;
-		gap: 0.5rem;
+		gap: 0.375rem;
+		padding: 0.5rem;
+		border: 0.0625rem solid rgb(242 244 241 / 0.14);
+		border-radius: 0.875rem;
+		background-color: rgb(10 12 17 / 0.5);
+		background-image: var(--grain);
+		background-size: 12rem;
+		backdrop-filter: blur(1rem) saturate(1.3);
+		-webkit-backdrop-filter: blur(1rem) saturate(1.3);
 	}
 
 	.map {
-		width: clamp(6.5rem, 14vw, 11rem);
+		width: clamp(7.5rem, 15vw, 12.5rem);
 		aspect-ratio: 1;
-		border: 0.0625rem solid var(--line);
-		border-radius: 0.75rem;
-		background-color: rgb(15 17 22 / 0.72);
-		backdrop-filter: blur(0.5rem);
+		border-radius: 0.5rem;
+		background-color: rgb(7 8 12 / 0.55);
 	}
 
 	.speed {
+		padding-right: 0.25rem;
 		font-family: 'Overpass Mono', ui-monospace, monospace;
 		font-size: 0.8125rem;
-		color: var(--dim);
-		text-shadow: 0 0 0.75rem var(--night);
+		line-height: 1.1;
+		color: #c3c8d1;
+	}
+
+	.road {
+		max-width: clamp(7.5rem, 15vw, 12.5rem);
+		padding-right: 0.25rem;
+		overflow: hidden;
+		color: #c3c8d1;
+		font-size: 0.875rem;
+		font-weight: 600;
+		line-height: 1.2;
+		text-align: right;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.switches {
+		display: grid;
+		gap: 0.25rem;
+		width: 100%;
+		margin-top: 0.25rem;
+	}
+
+	.credit {
+		position: absolute;
+		right: clamp(2.75rem, 4vw, 3.5rem);
+		bottom: 0.625rem;
+		z-index: 2;
+		max-width: 60%;
+		color: rgb(242 244 241 / 0.72);
+		font-size: 0.75rem;
+		line-height: 1.3;
+		text-align: right;
+		text-shadow: 0 0 0.5rem var(--night), 0 0 0.125rem var(--night);
+	}
+
+	.credit a {
+		text-underline-offset: 0.15em;
+	}
+
+	/* On a phone the credit lives in the corner of the map, like any map. */
+	.osm {
+		display: none;
+		justify-self: center;
+		color: rgb(242 244 241 / 0.72);
+		font-size: 0.6875rem;
+		line-height: 1.2;
+		text-underline-offset: 0.15em;
 	}
 
 	.speed strong {
@@ -1007,18 +1149,23 @@
 	}
 
 	.auto {
-		display: inline-flex;
+		display: flex;
 		align-items: center;
 		gap: 0.5rem;
-		padding: 0.5625rem 0.875rem 0.375rem;
-		border: 0.0625rem solid var(--line);
+		padding: 0.5625rem 0.75rem 0.375rem;
 		border-radius: 0.5rem;
-		background-color: rgb(15 17 22 / 0.86);
+		background-color: rgb(242 244 241 / 0.1);
 		font-weight: 800;
+		white-space: nowrap;
 	}
 
 	.auto:hover {
-		background-color: #1b1e26;
+		background-color: rgb(242 244 241 / 0.2);
+	}
+
+	.auto.sun[aria-pressed='true'] .lamp {
+		background-color: var(--yellow);
+		box-shadow: 0 0 0.75rem var(--yellow);
 	}
 
 	.lamp {
@@ -1150,6 +1297,16 @@
 
 		.arrived {
 			bottom: 6.5rem;
+		}
+
+		/* between the thumbs, where nothing else is */
+		.credit {
+			left: 50%;
+			right: auto;
+			width: max-content;
+			max-width: calc(100% - 19rem);
+			text-align: center;
+			transform: translateX(-50%);
 		}
 	}
 
@@ -1460,6 +1617,22 @@
 		font-size: 1.25rem;
 	}
 
+	/* thousands of kilometres need smaller figures to fit the stone */
+	.km.long {
+		padding-top: 0.75rem;
+		font-size: clamp(2.25rem, 4.4vw, 3.5rem);
+	}
+
+	.km.long small {
+		display: block;
+		margin-top: 0.375rem;
+		font-size: 1rem;
+	}
+
+	.far {
+		font-weight: 800;
+	}
+
 	.reach h2 {
 		max-width: 36rem;
 		font-size: clamp(2.25rem, 5.5vw, 4.25rem);
@@ -1620,9 +1793,48 @@
 			background-image: linear-gradient(180deg, rgb(7 8 12 / 0.55), rgb(7 8 12 / 0.82) 45%, rgb(7 8 12 / 0.7));
 		}
 
-		.gauges .speed,
-		.gauges .auto {
+		.gauges {
+			right: 2.75rem;
+			width: 7.25rem;
+			padding: 0.4375rem;
+			border-radius: 0.75rem;
+		}
+
+		.map {
+			width: 100%;
+		}
+
+		.road {
+			max-width: 100%;
 			font-size: 0.8125rem;
+		}
+
+		.gauges .speed {
+			font-size: 0.75rem;
+		}
+
+		.gauges .auto {
+			gap: 0.375rem;
+			padding: 0.5rem 0.5rem 0.3125rem;
+			font-size: 0.75rem;
+		}
+
+		.osm {
+			display: block;
+		}
+
+		/* before the drive there are no pedals, so the credit has the full width */
+		.credit {
+			left: 1rem;
+			right: 2.75rem;
+			width: auto;
+			max-width: none;
+			text-align: center;
+			transform: none;
+		}
+
+		.credit.riding {
+			display: none;
 		}
 
 		.arrived {
@@ -1653,6 +1865,27 @@
 		}
 	}
 
+	@media (max-width: 40rem) and (hover: none), (max-width: 40rem) and (pointer: coarse) {
+		.sign {
+			width: calc(100% - 11.5rem);
+		}
+	}
+
+	@media (max-width: 23rem) {
+		.gauges {
+			width: 6.25rem;
+		}
+
+		.sign {
+			width: calc(100% - 10rem);
+		}
+
+		.gauges .auto {
+			padding-inline: 0.3125rem;
+			font-size: 0.6875rem;
+		}
+	}
+
 	/* A phone on its side: little height, so everything tightens. */
 	@media (max-height: 30rem) {
 		.lede {
@@ -1665,12 +1898,40 @@
 			margin-top: 0.75rem;
 		}
 
+		/* the dashboard lies down: map on the left, readouts beside it */
 		.gauges {
 			top: 4rem;
+			grid-template-columns: auto auto;
+			align-items: end;
+			width: auto;
 		}
 
 		.map {
-			width: 5.5rem;
+			grid-row: 1 / span 2;
+			width: 5rem;
+		}
+
+		.road {
+			align-self: start;
+			max-width: 6.5rem;
+		}
+
+		.switches {
+			grid-column: 1 / -1;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+
+		.gauges .auto {
+			padding: 0.5rem 0.5rem 0.3125rem;
+			font-size: 0.8125rem;
+		}
+
+		.osm {
+			grid-column: 1 / -1;
+		}
+
+		.sign {
+			width: min(19rem, calc(100% - 18rem));
 		}
 
 		.sign .actions,

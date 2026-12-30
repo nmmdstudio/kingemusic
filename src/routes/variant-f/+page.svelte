@@ -14,6 +14,7 @@
 	import { player } from '$lib/player.svelte';
 	import { pageTheme } from '$lib/page-theme';
 	import VariantSwitch from '$lib/VariantSwitch.svelte';
+	import Grain from '$lib/Grain.svelte';
 	import { createSignal, createStatic, palette, type Signal } from '$lib/variants/f/signal';
 
 	// King E FM. The dial is a calendar: every single sits at the day it came
@@ -240,31 +241,34 @@
 			halo();
 		};
 
-		// The halo: the spectrum of what is playing, wrapped around the disc.
+		// The meter under the cover: the spectrum of what is playing, in the
+		// stacked segments of a hi-fi level display.
 		const halo = () => {
 			if (!ring) return;
-			const size = ring.clientWidth;
-			if (!size) return;
+			const w = ring.clientWidth;
+			const h = ring.clientHeight;
+			if (!w || !h) return;
 			const dpr = Math.min(window.devicePixelRatio || 1, 2);
-			if (ring.width !== Math.round(size * dpr)) ring.width = ring.height = Math.round(size * dpr);
+			if (ring.width !== Math.round(w * dpr) || ring.height !== Math.round(h * dpr)) {
+				ring.width = Math.round(w * dpr);
+				ring.height = Math.round(h * dpr);
+			}
 			const ctx = ring.getContext('2d')!;
 			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-			ctx.clearRect(0, 0, size, size);
-			const bars = 96;
-			const data = player.spectrum(bars / 2);
-			const inner = size * 0.365;
-			const room = size * 0.5 - inner - 2;
-			ctx.lineCap = 'round';
-			ctx.lineWidth = Math.max(1.5, size / 190);
+			ctx.clearRect(0, 0, w, h);
+			const bars = Math.max(16, Math.min(40, Math.floor(w / 10)));
+			const rows = 7;
+			const data = player.spectrum(bars);
+			const gap = 2;
+			const bw = (w - gap * (bars - 1)) / bars;
+			const bh = (h - gap * (rows - 1)) / rows;
 			for (let i = 0; i < bars; i++) {
-				const v = data[i < bars / 2 ? i : bars - 1 - i];
-				const a = (i / bars) * Math.PI * 2 - Math.PI / 2;
-				const len = 3 + v * room;
-				ctx.strokeStyle = v > 0.03 ? `rgba(245, 243, 238, ${0.45 + v * 0.55})` : 'rgba(245, 243, 238, 0.28)';
-				ctx.beginPath();
-				ctx.moveTo(size / 2 + Math.cos(a) * inner, size / 2 + Math.sin(a) * inner);
-				ctx.lineTo(size / 2 + Math.cos(a) * (inner + len), size / 2 + Math.sin(a) * (inner + len));
-				ctx.stroke();
+				const lit = Math.round(data[i] * rows);
+				for (let r = 0; r < rows; r++) {
+					ctx.fillStyle =
+						r < lit ? (r >= rows - 2 ? '#ff4a3a' : '#f5f3ee') : 'rgba(245, 243, 238, 0.13)';
+					ctx.fillRect(i * (bw + gap), h - (r + 1) * bh - r * gap, bw, bh);
+				}
 			}
 		};
 		raf = requestAnimationFrame(loop);
@@ -489,6 +493,7 @@
 </div>
 
 <VariantSwitch current="f" />
+<Grain strength={0.6} />
 
 <style>
 	.vf {
@@ -505,9 +510,7 @@
 		height: 100svh;
 		min-height: 40rem;
 		overflow: hidden;
-		background:
-			radial-gradient(circle at 30% 30%, #5a1410, transparent 60%),
-			#08080a;
+		background-color: #060607;
 		color: var(--ink);
 		color-scheme: dark;
 		font-family: 'DM Sans', 'Helvetica Neue', Arial, sans-serif;
@@ -587,22 +590,26 @@
 		color: var(--red);
 	}
 
+	/* The band selector: a row of square push-buttons on smoked glass. */
 	.bands {
 		display: flex;
-		gap: 0.125rem;
-		padding: 0.1875rem;
 		border: 0.0625rem solid var(--line);
-		border-radius: 999px;
-		background-color: rgb(8 8 10 / 0.5);
+		background-color: rgb(8 8 10 / 0.55);
+		background-image: var(--grain);
+		background-size: 15rem;
 		backdrop-filter: blur(1rem);
+		-webkit-backdrop-filter: blur(1rem);
+	}
+
+	.bands button + button {
+		border-left: 0.0625rem solid var(--line);
 	}
 
 	.bands button {
 		display: flex;
 		align-items: baseline;
 		gap: 0.5rem;
-		padding: 0.5rem 1.125rem;
-		border-radius: 999px;
+		padding: 0.5625rem 1.125rem;
 		font-family: var(--display);
 		font-size: 1.25rem;
 		font-weight: 800;
@@ -667,63 +674,37 @@
 		grid-template-columns: minmax(0, 1fr);
 	}
 
-	/* The record on air: the cover as a disc, the spectrum as its halo. */
+	/* What is on air: the cover, square, with the level meter under it. */
 	.disc {
-		position: relative;
-		width: min(38vw, 56svh, 30rem);
-		aspect-ratio: 1;
+		display: grid;
+		gap: 0.625rem;
+		width: min(34vw, 50svh, 27rem);
 		transition:
 			opacity 0.3s ease,
 			filter 0.3s ease;
 	}
 
-	.disc canvas {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-	}
-
 	.disc img {
-		position: absolute;
-		inset: 15%;
-		width: 70%;
-		height: 70%;
-		border-radius: 50%;
-		object-fit: cover;
-		box-shadow:
-			0 0 0 0.0625rem rgb(245 243 238 / 0.5),
-			0 1.5rem 4rem rgb(0 0 0 / 0.55);
-		animation: spin 28s linear infinite;
-		animation-play-state: paused;
-	}
-
-	.air .disc img {
-		animation-play-state: running;
-	}
-
-	.disc::after {
-		content: '';
-		position: absolute;
-		left: 50%;
-		top: 50%;
-		width: 4.5%;
+		order: -1;
+		display: block;
+		width: 100%;
+		height: auto;
 		aspect-ratio: 1;
-		border-radius: 50%;
-		background-color: #0b0b0c;
-		box-shadow: 0 0 0 0.125rem rgb(245 243 238 / 0.6);
-		transform: translate(-50%, -50%);
+		object-fit: cover;
+		outline: 0.0625rem solid rgb(245 243 238 / 0.4);
+		outline-offset: -0.0625rem;
+		box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.6);
+	}
+
+	.disc canvas {
+		display: block;
+		width: 100%;
+		height: clamp(2rem, 5svh, 3rem);
 	}
 
 	.disc.dim {
 		opacity: 0.4;
-		filter: grayscale(1);
-	}
-
-	@keyframes spin {
-		to {
-			transform: rotate(360deg);
-		}
+		filter: grayscale(1) blur(0.125rem);
 	}
 
 	.portrait {
@@ -733,7 +714,8 @@
 		aspect-ratio: 3 / 4;
 		object-fit: cover;
 		object-position: top;
-		border-radius: 0.5rem;
+		outline: 0.0625rem solid rgb(245 243 238 / 0.4);
+		outline-offset: -0.0625rem;
 		box-shadow: 0 2rem 5rem rgb(0 0 0 / 0.5);
 	}
 
@@ -819,7 +801,6 @@
 		align-items: center;
 		gap: 0.625rem;
 		padding: 0.875rem 1.375rem;
-		border-radius: 999px;
 		background-color: var(--ink);
 		color: #0b0b0c;
 		font-weight: 600;
@@ -844,7 +825,7 @@
 		max-height: 58svh;
 		width: 100%;
 		overflow: hidden;
-		border-radius: 0.5rem;
+		outline: 0.0625rem solid rgb(245 243 238 / 0.4);
 		background-color: #000;
 		box-shadow: 0 2rem 5rem rgb(0 0 0 / 0.5);
 	}
@@ -868,23 +849,26 @@
 		left: 1rem;
 		bottom: 1rem;
 		padding: 0.75rem 1.25rem;
-		border-radius: 999px;
 		background-color: var(--ink);
 		color: #0b0b0c;
 		font-weight: 600;
 	}
 
-	/* ---- the dial: a strip of smoked glass, lit from behind */
+	/* ---- the dial: a window of smoked glass, square-cut, lit from behind */
 	.tuner {
 		display: grid;
 		grid-template-columns: minmax(0, 13rem) minmax(0, 1fr) minmax(0, 13rem);
 		margin: 0 clamp(2.75rem, 4vw, 3.5rem) 0 clamp(1rem, 3vw, 2.5rem);
 		overflow: hidden;
 		border: 0.0625rem solid var(--line);
-		border-radius: 1rem;
-		background-color: rgb(8 8 10 / 0.55);
-		background-image: radial-gradient(60% 140% at 50% 120%, rgb(255 180 84 / 0.22), transparent 70%);
-		backdrop-filter: blur(1rem);
+		background-color: rgb(8 8 10 / 0.6);
+		background-image:
+			var(--grain), radial-gradient(60% 140% at 50% 120%, rgb(255 180 84 / 0.2), transparent 70%);
+		background-size:
+			15rem,
+			100% 100%;
+		backdrop-filter: blur(1.25rem);
+		-webkit-backdrop-filter: blur(1.25rem);
 		box-shadow: inset 0 0.0625rem 0 rgb(255 255 255 / 0.12);
 	}
 
@@ -982,7 +966,6 @@
 		width: 0.1875rem;
 		height: calc(1.5rem + var(--near) * 1.75rem);
 		margin-left: -0.09375rem;
-		border-radius: 0.125rem;
 		background-color: var(--ink);
 		opacity: calc(0.45 + var(--near) * 0.55);
 	}
@@ -1106,8 +1089,7 @@
 		}
 
 		.disc {
-			width: min(78vw, 22rem);
-			margin-inline: auto;
+			width: min(72vw, 20rem);
 		}
 
 		.portrait {
@@ -1126,10 +1108,6 @@
 	@media (prefers-reduced-motion: reduce) {
 		.disc {
 			transition: none;
-		}
-
-		.disc img {
-			animation: none;
 		}
 	}
 </style>

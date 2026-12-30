@@ -1,155 +1,178 @@
 <script lang="ts">
 	import { base } from '$app/paths';
 	import { mission } from '$lib/data/site';
+
+	const [opening, ...chapters] = mission;
 </script>
 
-<!-- The mission: the heading holds while his photographs, each with a part of
-     his story, pass beneath it. Sticky positioning only. -->
+<!-- The mission: the heading and his poster hold the left of the screen while
+     the story scrolls past on the right, a photograph and a paragraph at a
+     time. Sticky positioning only; nothing ever sits on top of the words. -->
 <section id="mission" class="mission" aria-labelledby="mission-heading">
 	<div class="pin">
-		<h2 id="mission-heading">The mission</h2>
+		<h2 id="mission-heading" data-rise>The mission</h2>
+		<p class="statement" data-rise style="--i: 1">{opening.lead} {opening.text}</p>
+		<div class="poster" data-rise style="--i: 2">
+			<img src="{base}{opening.image}" alt={opening.alt} width="1175" height="1992" loading="lazy" draggable="false" />
+		</div>
 	</div>
 
-	<div class="flow">
-		{#each mission as item, i (item.image)}
-			<figure class="portrait" class:right={i % 2 === 1}>
+	<ol class="flow">
+		{#each chapters as item (item.image)}
+			<li>
 				<div class="photo" data-rise>
-					<img
-						src="{base}{item.image}"
-						alt={item.alt}
-						width="1175"
-						height="1992"
-						loading="lazy"
-						draggable="false"
-					/>
+					<img src="{base}{item.image}" alt={item.alt} width="1175" height="1992" loading="lazy" draggable="false" />
 				</div>
-				<figcaption data-rise style="--i: 1">
-					<p class="lead">{item.lead}</p>
-					<p class="text">{item.text}</p>
-				</figcaption>
-			</figure>
+				<div class="words" data-rise style="--i: 1">
+					<h3>{item.lead}</h3>
+					<p>{item.text}</p>
+				</div>
+			</li>
 		{/each}
-	</div>
+	</ol>
 </section>
 
 <style>
 	.mission {
-		position: relative;
+		display: grid;
+		grid-template-columns: repeat(12, minmax(0, 1fr));
+		column-gap: var(--gutter);
+		padding: var(--section-gap) var(--margin);
 		background-color: var(--bg);
 	}
 
 	.pin {
+		grid-column: 1 / span 5;
 		position: sticky;
-		top: 0;
-		z-index: 2;
-		display: grid;
-		place-items: center;
-		height: 100svh;
-		pointer-events: none;
+		top: calc(var(--header-h) + 3svh);
+		align-self: start;
 	}
 
 	h2 {
-		font-size: clamp(5.5rem, 12vw, 11.25rem);
-		line-height: 0.85;
-		text-align: center;
-		white-space: nowrap;
+		font-size: clamp(4rem, 10.5vw, 11rem);
+		line-height: 0.9;
 	}
 
-	.flow {
-		position: relative;
-		z-index: 1;
-		display: grid;
-		grid-template-columns: repeat(12, minmax(0, 1fr));
-		column-gap: var(--gutter);
-		margin-top: -100svh;
-		padding: 16svh var(--margin) 34svh;
+	.statement {
+		max-width: 20ch;
+		margin-top: 1.25rem;
+		font-size: var(--step-lead);
+		font-weight: 500;
+		line-height: 1.25;
 	}
 
-	.portrait {
-		grid-column: 2 / span 4;
-		margin: 0;
-	}
-
-	.portrait.right {
-		grid-column: 8 / span 4;
-	}
-
-	.portrait + .portrait {
-		margin-top: -14svh;
-	}
-
-	.photo {
+	.poster {
+		width: min(52%, 34svh);
+		margin-top: clamp(1.5rem, 4svh, 3rem);
 		aspect-ratio: 4 / 5;
-		max-height: 74svh;
 		overflow: hidden;
 		background-color: var(--surface);
 	}
 
+	.poster img,
 	.photo img {
+		display: block;
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
 		object-position: 50% 30%;
-		transform: scale(1.07);
 	}
 
-	figcaption {
-		max-width: 22rem;
-		margin-top: 1rem;
+	.flow {
+		grid-column: 7 / span 6;
+		display: grid;
+		gap: clamp(4rem, 9vw, 9rem);
+		margin: 0;
+		padding: 0;
+		list-style: none;
 	}
 
-	.lead {
-		font-size: var(--step-body);
-		font-weight: 500;
-		line-height: 1.35;
+	.flow li {
+		display: grid;
+		grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+		align-items: end;
+		gap: var(--gutter);
 	}
 
-	.text {
-		margin-top: 0.125rem;
+	/* the middle chapter turns round, so the column zigzags as it passes */
+	.flow li:nth-child(even) {
+		grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+	}
+
+	.flow li:nth-child(even) .photo {
+		order: 2;
+	}
+
+	.photo {
+		aspect-ratio: 4 / 5;
+		max-height: 78svh;
+		overflow: hidden;
+		background-color: var(--surface);
+	}
+
+	h3 {
+		font-size: clamp(1.75rem, 2.6vw, 2.75rem);
+		line-height: 1;
+	}
+
+	.words p {
+		margin-top: 0.75rem;
 		color: var(--muted);
 		font-size: var(--step-body);
 	}
 
-	/* Phone: the heading pins under the bar on its own ground, and the
-	   portraits alternate between the margins beneath it. */
-	@media (max-width: 51.99rem) {
-		.pin {
-			top: var(--header-h);
+	/* Phone and tablet: the heading leads, the poster sits beside the opening
+	   line, and the chapters stack, picture then words. */
+	@media (max-width: 61.99rem) {
+		.mission {
 			display: block;
-			height: auto;
-			padding: 0.5rem var(--margin) 0.75rem;
-			background-color: var(--bg);
+		}
+
+		.pin {
+			position: static;
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) minmax(6rem, 34%);
+			align-items: end;
+			gap: 1rem var(--gutter);
 		}
 
 		h2 {
-			font-size: 15.5vw;
-			text-align: left;
+			grid-column: 1 / -1;
+			font-size: clamp(3.75rem, 19vw, 9rem);
+		}
+
+		.statement {
+			margin-top: 0;
+			align-self: start;
+		}
+
+		.poster {
+			width: 100%;
+			margin-top: 0;
 		}
 
 		.flow {
-			display: block;
-			margin-top: 0;
-			padding: 2rem var(--margin) calc(var(--section-gap) * 0.75);
+			margin-top: clamp(3rem, 10vw, 5rem);
+			gap: clamp(3rem, 10vw, 5rem);
 		}
 
-		.portrait {
-			width: 78%;
+		.flow li,
+		.flow li:nth-child(even) {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 1rem;
 		}
 
-		.portrait.right {
-			margin-left: auto;
-		}
-
-		.portrait + .portrait {
-			margin-top: 3rem;
+		.flow li:nth-child(even) .photo {
+			order: 0;
 		}
 
 		.photo {
+			width: 82%;
 			max-height: none;
 		}
 
-		figcaption {
-			max-width: none;
+		.flow li:nth-child(even) .photo {
+			margin-left: auto;
 		}
 	}
 </style>

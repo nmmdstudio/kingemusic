@@ -15,6 +15,7 @@
 	import { player } from '$lib/player.svelte';
 	import { pageTheme } from '$lib/page-theme';
 	import VariantSwitch from '$lib/VariantSwitch.svelte';
+	import Grain from '$lib/Grain.svelte';
 
 	// KE-27: the whole site is one instrument. Twenty-eight pads, four banks.
 	type Mode = 'singles' | 'videos' | 'story' | 'book';
@@ -484,15 +485,19 @@
 </div>
 
 <VariantSwitch current="c" />
+<Grain strength={0.4} />
 
 <style>
 	.vc {
-		--page: #0e0e0d;
-		--body: #e9e8e3;
-		--edge: #b3b2ab;
-		--ink: #171716;
-		--soft: #5c5b56;
-		--key: #f6f5f1;
+		/* A piece of studio hardware: graphite body, low keys, one orange LED
+		   colour. Nothing bounces and nothing is candy-coloured. */
+		--page: #0b0b0b;
+		--body: #1a1b1d;
+		--edge: #0c0c0d;
+		--seam: #303135;
+		--ink: #eceae4;
+		--soft: #96958e;
+		--key: #26272a;
 		--orange: #ff5a1f;
 		--glass: #0d0e0c;
 		--glow: #f2f1ea;
@@ -503,7 +508,7 @@
 		padding: clamp(0.75rem, 2.5vw, 2rem) clamp(0.5rem, 2.5vw, 2rem) 1.25rem;
 		background-color: var(--page);
 		color: var(--ink);
-		color-scheme: light;
+		color-scheme: dark;
 		--sans: Geist, 'Helvetica Neue', Arial, sans-serif;
 		--mono: 'Geist Mono', ui-monospace, monospace;
 		--dots: Doto, 'Geist Mono', ui-monospace, monospace;
@@ -557,13 +562,18 @@
 		gap: clamp(0.875rem, 1.8vw, 1.5rem);
 		width: min(100%, max(150svh, 60rem), 108rem);
 		padding: clamp(0.875rem, 2.2vw, 2rem);
-		border-radius: 1.25rem;
-		background-color: var(--body);
+		border: 0.0625rem solid var(--seam);
+		border-radius: 0.5rem;
+		/* the body is smoked: the field behind it shows through, out of focus */
+		background-color: rgb(26 27 29 / 0.86);
+		background-image: var(--grain);
+		background-size: 15rem;
+		backdrop-filter: blur(1.5rem) saturate(1.3);
+		-webkit-backdrop-filter: blur(1.5rem) saturate(1.3);
 		box-shadow:
-			inset 0 0.0625rem 0 #fff,
-			inset 0 -0.25rem 0 var(--edge),
-			0 2.5rem 6rem -1.5rem rgb(0 0 0 / 0.9),
-			0 0 calc(var(--lvl) * 7rem) rgb(255 90 31 / calc(var(--lvl) * 0.55));
+			inset 0 0.0625rem 0 rgb(255 255 255 / 0.09),
+			0 2.5rem 6rem -1.5rem #000,
+			0 0 calc(var(--lvl) * 5rem) rgb(255 90 31 / calc(var(--lvl) * 0.26));
 	}
 
 	.plate {
@@ -573,21 +583,21 @@
 		gap: 0.875rem;
 	}
 
+	/* the maker's name, printed on the panel the way it is on real gear */
 	h1 {
-		font-size: 1.5rem;
-		font-weight: 900;
-		letter-spacing: -0.02em;
+		font-size: 1.0625rem;
+		font-weight: 600;
+		letter-spacing: 0.16em;
 		line-height: 1;
+		text-transform: uppercase;
 	}
 
 	.model {
-		padding: 0.1875rem 0.4375rem;
-		border-radius: 0.1875rem;
-		background-color: var(--ink);
-		color: var(--body);
 		font-family: var(--mono);
 		font-size: 0.75rem;
-		font-weight: 600;
+		font-weight: 500;
+		letter-spacing: 0.06em;
+		color: var(--soft);
 	}
 
 	.what {
@@ -602,7 +612,7 @@
 		width: 0.5rem;
 		height: 0.5rem;
 		border-radius: 50%;
-		background-color: #a5a49d;
+		background-color: #3a3b3e;
 	}
 
 	.live .led {
@@ -618,10 +628,13 @@
 		aspect-ratio: 16 / 9;
 		min-width: 0;
 		overflow: hidden;
-		border-radius: 0.5rem;
+		border-radius: 0.25rem;
 		background-color: var(--glass);
 		color: var(--glow);
-		box-shadow: inset 0 0 0 0.25rem #000;
+		box-shadow:
+			inset 0 0 0 0.0625rem #000,
+			inset 0 0 2.5rem rgb(0 0 0 / 0.8),
+			0 0.0625rem 0 rgb(255 255 255 / 0.07);
 		font-family: var(--mono);
 	}
 
@@ -777,65 +790,87 @@
 		min-width: 0;
 		min-height: 0;
 		overflow: hidden;
-		border-radius: 0.5rem;
+		border-radius: 0.1875rem;
 		background-color: var(--key);
 		box-shadow:
-			0 0.1875rem 0 var(--edge),
-			0 0.25rem 0.5rem rgb(40 38 30 / 0.25);
+			inset 0 0.0625rem 0 rgb(255 255 255 / 0.1),
+			0 0.0625rem 0 var(--edge);
 		color: var(--ink);
 		text-decoration: none;
 		transition:
-			transform 0.08s ease,
-			box-shadow 0.08s ease;
+			transform 0.07s ease,
+			filter 0.2s ease;
 	}
 
+	/* Unlit pads are dimmed, like silicone with the backlight off. */
 	.pad img {
 		display: block;
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
+		filter: saturate(0.7) brightness(0.62);
+		transition: filter 0.2s ease;
 	}
 
-	.pad:hover {
-		transform: translateY(-0.0625rem);
+	.pad:hover img,
+	.pad:focus-visible img,
+	.pad.on img {
+		filter: none;
 	}
 
 	.pad:active,
 	.pad.down {
-		transform: translateY(0.1875rem);
-		box-shadow: 0 0 0 var(--edge);
+		transform: scale(0.965);
+	}
+
+	/* the light at the corner of every pad */
+	.pad:not(.blank)::after {
+		content: '';
+		position: absolute;
+		top: 0.3125rem;
+		right: 0.3125rem;
+		width: 0.25rem;
+		height: 0.25rem;
+		border-radius: 50%;
+		background-color: rgb(255 255 255 / 0.28);
 	}
 
 	.pad.on {
-		box-shadow:
-			0 0 0 0.1875rem var(--orange),
-			0 0 calc(0.5rem + var(--lvl) * 1.5rem) var(--orange);
+		outline: 0.0625rem solid var(--orange);
+		outline-offset: 0.0625rem;
+	}
+
+	.pad.on::after {
+		background-color: var(--orange);
+		box-shadow: 0 0 calc(0.25rem + var(--lvl) * 0.75rem) var(--orange);
 	}
 
 	.pad.blank {
-		background-color: #d6d5cf;
-		box-shadow: inset 0 0.125rem 0.25rem rgb(40 38 30 / 0.18);
+		background-color: #141516;
+		box-shadow: inset 0 0.0625rem 0.1875rem #000;
 	}
 
 	.pad.word {
 		display: grid;
 		place-items: center;
 		padding: 0.25rem;
-		font-size: clamp(0.6875rem, 1vw, 0.875rem);
-		font-weight: 700;
+		font-size: clamp(0.6875rem, 0.95vw, 0.8125rem);
+		font-weight: 500;
+		letter-spacing: 0.04em;
 		line-height: 1.1;
 		text-align: center;
+		text-transform: uppercase;
 	}
 
 	.pad kbd {
 		position: absolute;
 		left: 0.25rem;
 		bottom: 0.25rem;
-		min-width: 1.125rem;
+		min-width: 1rem;
 		padding: 0.125rem 0.1875rem;
-		border-radius: 0.1875rem;
-		background-color: rgb(13 14 12 / 0.82);
-		color: #fff;
+		border-radius: 0.0625rem;
+		background-color: rgb(10 10 11 / 0.72);
+		color: rgb(255 255 255 / 0.82);
 		font-size: 0.625rem;
 		line-height: 1;
 		text-align: center;
@@ -863,34 +898,47 @@
 		align-items: center;
 		justify-content: center;
 		gap: 0.5rem;
-		min-width: 3rem;
-		height: 3rem;
-		padding: 0 1rem;
-		border-radius: 0.5rem;
+		min-width: 2.75rem;
+		height: 2.75rem;
+		padding: 0 0.9375rem;
+		border-radius: 0.1875rem;
 		background-color: var(--key);
-		box-shadow: 0 0.1875rem 0 var(--edge);
-		font-weight: 700;
+		box-shadow:
+			inset 0 0.0625rem 0 rgb(255 255 255 / 0.1),
+			0 0.0625rem 0 var(--edge);
+		color: #cfcdc6;
+		font-size: 0.8125rem;
+		font-weight: 500;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
 		transition:
-			transform 0.08s ease,
-			box-shadow 0.08s ease;
+			transform 0.07s ease,
+			background-color 0.15s ease,
+			color 0.15s ease;
+	}
+
+	.bank button:hover,
+	.transport button:hover:not(:disabled) {
+		background-color: #2f3034;
+		color: var(--ink);
 	}
 
 	.bank button:active,
 	.transport button:active {
-		transform: translateY(0.1875rem);
-		box-shadow: 0 0 0 var(--edge);
+		transform: scale(0.965);
 	}
 
 	.bank button[aria-pressed='true'] {
-		background-color: var(--ink);
-		color: var(--body);
-		box-shadow: 0 0.1875rem 0 #000;
+		background-color: #34353a;
+		color: #fff;
 	}
 
-	.transport .main {
-		min-width: 4.5rem;
-		background-color: var(--orange);
-		box-shadow: 0 0.1875rem 0 #b93a0c;
+	/* the one light key on the panel */
+	.transport .main,
+	.transport .main:hover:not(:disabled) {
+		min-width: 4.25rem;
+		background-color: var(--ink);
+		color: #111;
 	}
 
 	.transport button:disabled {
@@ -902,7 +950,7 @@
 		width: 0.4375rem;
 		height: 0.4375rem;
 		border-radius: 50%;
-		background-color: #b9b8b1;
+		background-color: #4a4b4f;
 	}
 
 	[aria-pressed='true'] .dot {
@@ -921,11 +969,15 @@
 
 	.knob {
 		position: relative;
-		width: 3rem;
-		height: 3rem;
+		width: 2.75rem;
+		height: 2.75rem;
 		border-radius: 50%;
-		background-color: var(--ink);
-		box-shadow: 0 0.1875rem 0 #000;
+		background-color: #0f0f10;
+		box-shadow:
+			inset 0 0.0625rem 0 rgb(255 255 255 / 0.16),
+			inset 0 0 0 0.25rem #1d1e20,
+			0 0 0 0.0625rem #000,
+			0 0.25rem 0.625rem rgb(0 0 0 / 0.6);
 		cursor: ns-resize;
 		touch-action: none;
 		transform: rotate(var(--turn));
@@ -935,11 +987,10 @@
 		position: absolute;
 		left: 50%;
 		top: 0.3125rem;
-		width: 0.1875rem;
-		height: 0.75rem;
-		margin-left: -0.09375rem;
-		border-radius: 0.125rem;
-		background-color: var(--orange);
+		width: 0.125rem;
+		height: 0.6875rem;
+		margin-left: -0.0625rem;
+		background-color: var(--ink);
 	}
 
 	.manual {
@@ -954,9 +1005,8 @@
 
 	.manual kbd {
 		padding: 0.0625rem 0.3125rem;
-		border-radius: 0.1875rem;
-		background-color: var(--key);
-		box-shadow: 0 0.0625rem 0 var(--edge);
+		border-radius: 0.125rem;
+		background-color: #2c2d31;
 		font-size: 0.6875rem;
 		color: var(--ink);
 	}
@@ -1008,6 +1058,34 @@
 			aspect-ratio: 4 / 3;
 		}
 
+		.single img {
+			width: 100%;
+			height: auto;
+		}
+
+		.single {
+			grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+		}
+
+		.lcd h2 {
+			font-size: 1.375rem;
+		}
+
+		.who {
+			margin-top: 0.375rem;
+			font-size: 0.875rem;
+			line-height: 1.3;
+		}
+
+		.when,
+		.lcd a {
+			font-size: 0.6875rem;
+		}
+
+		.lcd a {
+			margin-top: 0.5rem;
+		}
+
 		.pads {
 			grid-template-columns: repeat(4, minmax(0, 1fr));
 			grid-template-rows: none;
@@ -1031,6 +1109,13 @@
 
 		.bank .dot {
 			display: none;
+		}
+	}
+
+	/* A narrow phone gets a square screen, so a long title still fits. */
+	@media (max-width: 30rem) {
+		.lcd {
+			aspect-ratio: 1;
 		}
 	}
 
