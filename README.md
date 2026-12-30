@@ -1,19 +1,29 @@
 # kingemusic
 
-The official site for **King E**, a rapper from Bengaluru on E Clan Records. One page, built with [SvelteKit](https://kit.svelte.dev) (Svelte 5), [Tailwind CSS v4](https://tailwindcss.com) and [Bun](https://bun.sh).
+The official site for **King E**, an artist from Bengaluru on E Clan Records, built by Nammade Studio with [SvelteKit](https://kit.svelte.dev) (Svelte 5), [Tailwind CSS v4](https://tailwindcss.com), [three.js](https://threejs.org) and [Bun](https://bun.sh).
 
-## What is on the page
+The site is currently seven directions side by side, so one can be chosen. The home page (`/`) is a gallery of all of them, and every page has a small tab on its right edge for flipping between them.
 
-| Section | What it does |
-| --- | --- |
-| Hero | The name stays pinned while the covers of his singles pass through one frame. The button plays 30 seconds of the single in the frame. |
-| Music | Every released single, newest first. Any row plays its preview; the cover on the left follows the row. |
-| Videos | A draggable row of his YouTube videos. A video only loads from YouTube when it is opened. |
-| The mission | His story, told beside his photographs. |
-| Contact | A booking card with his profiles. |
-| Footer | Where to listen and follow. |
+| Route | Direction | What it is |
+| --- | --- | --- |
+| `/original/` | The original | The site as it stood on `main` before the redesign, kept untouched for comparison. |
+| `/variant-a/` | The pinned poster | His name holds still while the covers of his singles pass through one frame; then a playable list, videos, the mission and a booking card. |
+| `/variant-b/` | Koramangala drive | A drivable 3D model of Koramangala, Bengaluru, built from OpenStreetMap: real streets, real building footprints, trees, shopfronts, parked autos, day and night. Every single is a hoarding beside a five-kilometre lap, seven seconds apart at cruising speed; drive past one and it comes on the radio. Keyboard, touch pedals or autopilot. The drive-in, the rest stop and the milestone are places you can park at, and the milestone shows how far the visitor is from Bengaluru. |
+| `/variant-c/` | KE-27 | The site as an instrument: 28 pads wired to the keyboard, a dot-matrix screen and a background that moves with the music and the cursor. |
+| `/variant-d/` | The King E Record | A broadsheet on newsprint. The latest single is the lead story, the listings play, the editorial is his mission. |
+| `/variant-e/` | King E OS | A desktop. Music, videos, photos and his story are apps in windows you can drag, resize and maximise. |
+| `/variant-f/` | King E FM | A radio. The dial is a calendar of his releases; tune it and the picture takes its colours from the cover on air. |
 
-Only one song plays at a time, anywhere on the page. The player bar at the bottom links to the full song.
+All seven share one set of real content (`src/lib/data/`) and one audio player (`src/lib/player.svelte.ts`), so only one song plays at a time and a new release shows up everywhere.
+
+## Choosing one
+
+Each direction is self-contained: a route in `src/routes/<name>/` and, where it has parts, a folder in `src/lib/variants/<letter>/`. To keep one and drop the rest:
+
+1. Move the chosen `+page.svelte` to `src/routes/+page.svelte` and remove its `<VariantSwitch />`.
+2. Delete the other route folders and their folders under `src/lib/variants/`.
+3. Delete `src/lib/variants.ts`, `src/lib/VariantSwitch.svelte` and `static/images/variants/`.
+4. If the original goes, also delete `static/original/`, remove `lenis` from `package.json` and the `@theme` block at the top of `src/app.css`. If neither it nor the Koramangala drive stays, `three` can go too. If the drive goes, also delete `static/variant-b/` and `scripts/sync-city.mjs`.
 
 ## Developing
 
@@ -29,13 +39,16 @@ Open [http://localhost:5173](http://localhost:5173).
 Everything editable lives in `src/lib/data/`.
 
 - **A new single is out.** Run `bun run sync:catalog`. It reads his releases from the public iTunes lookup API, rewrites `src/lib/data/catalog.json` and saves the cover art to `static/images/covers/`. The song count on the page updates itself.
-- **Change the covers in the hero.** Edit `heroRun` in `src/lib/data/site.ts`. Each entry is a song slug, a flat background colour taken from the cover, and the colour of the name on top of it.
+- **Change the covers in the hero of variant A.** Edit `heroRun` in `src/lib/data/site.ts`. Each entry is a song slug, a flat background colour taken from the cover, and the colour of the name on top of it.
 - **Add or remove a video.** Edit `videos` in `src/lib/data/site.ts` (the id is the part after `v=` in the YouTube link), then run `bun run sync:videos` to save its thumbnail.
-- **Add a booking email.** Set `links.email` in `src/lib/data/site.ts`; the contact card then shows an email row.
+- **Rebuild the city in variant B.** Run `bun run sync:city`. It asks the Overpass API for the streets, buildings, parks and water of Koramangala, routes the lap and writes `static/variant-b/koramangala.json`. Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, under the ODbL; the credit is shown on the drive and in its footer and has to stay. Building heights are estimated where the map has none, and the trees are planted by the page, not mapped.
+- **Add a booking email.** Set `links.email` in `src/lib/data/site.ts`; every direction then shows it beside the booking links.
 - **Set the public address.** Set `siteUrl` in `src/lib/data/site.ts` so link previews on social apps can find the share image.
-- **Bio and photographs.** Edit `mission` in `src/lib/data/site.ts`.
+- **Bio and photographs.** Edit `mission` in `src/lib/data/site.ts`. Shared lines such as the booking note are in `copy` in the same file.
 
-Colours, type sizes and spacing are tokens at the top of `src/app.css`.
+Variant B looks up roughly where a visitor is, from their IP address, to show their distance from Bengaluru on the milestone (`src/lib/variants/b/distance.ts`). The lookup goes from the visitor's browser to geojs.io, with ipapi.co as a fallback; only the distance and the place name are kept, for that browser session. If the lookup is blocked the milestone reads 0 km. Remove the call in `src/routes/variant-b/+page.svelte` if this is not wanted.
+
+Each direction keeps its own colours and type at the top of its page or in its folder under `src/lib/variants/`.
 
 ## Building
 

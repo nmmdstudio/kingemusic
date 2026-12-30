@@ -35,10 +35,12 @@
 		z-index: 1000;
 		display: flex;
 		flex-direction: column;
-		background-color: #0b0b0b;
+		background-color: rgb(11 11 11 / 0.78);
+		backdrop-filter: blur(10px);
+		-webkit-backdrop-filter: blur(10px);
 		font: 600 13px/1 system-ui, sans-serif;
 		transform: translateY(-50%);
-		opacity: 0.55;
+		opacity: 0.7;
 		transition: opacity 0.2s ease;
 	}
 

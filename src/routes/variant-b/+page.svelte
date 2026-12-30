@@ -16,136 +16,236 @@
 	import { player } from '$lib/player.svelte';
 	import { pageTheme } from '$lib/page-theme';
 	import VariantSwitch from '$lib/VariantSwitch.svelte';
-	import { createRoad, type Road } from '$lib/variants/b/scene';
+	import { createWorld, type CityData, type World } from '$lib/variants/b/world';
+	import { distanceToBengaluru, type Away } from '$lib/variants/b/distance';
 
-	// Oldest first: the road starts in August 2022 and ends at the newest single.
+	// Oldest first: the lap of Koramangala starts in August 2022 and runs to
+	// the newest single, then past three places: the drive-in, the rest stop
+	// and the milestone where you can book him.
 	const tracks: Track[] = [...catalog].reverse();
 	const years = [...new Set(tracks.map((t) => t.year))].map((year) => ({
 		year,
-		first: tracks.findIndex((t) => t.year === year),
 		tracks: tracks.filter((t) => t.year === year)
 	}));
+	const places = [
+		{
+			id: 'drive-in',
+			name: 'The drive-in',
+			line: `${videos.length} videos, one screen`,
+			go: 'Park and watch',
+			image: `${base}/images/videos/${videos[0].id}.webp`
+		},
+		{
+			id: 'story',
+			name: 'Rest stop',
+			line: 'His story',
+			go: 'Pull over and read',
+			image: `${base}${mission[0].image}`
+		},
+		{ id: 'contact', name: 'Bengaluru', line: 'Book King E', go: 'Stop and book him' }
+	];
 
-	let driveEl: HTMLElement;
+	let stageEl: HTMLElement;
 	let canvas: HTMLCanvasElement;
+	let mapEl: HTMLCanvasElement | undefined = $state();
 	let listEl: HTMLDialogElement;
-	let road: Road | null = null;
+	let world: World | null = null;
 
 	let ready = $state(false);
-	let flat = $state(false); // no WebGL: the road becomes a plain list
-	let distance = $state(0);
-	let total = $state(1);
-	let marks = $state<number[]>([]);
+	let flat = $state(false); // no WebGL: the city becomes a plain list
+	let started = $state(false);
 	let active = $state(0);
-	let cruise = $state(false);
-	let hovering = $state(false);
+	let autopilot = $state(false);
+	let radio = $state(false);
+	let kmh = $state(0);
+	let at = $state<string | null>(null);
 	let screen = $state(0);
 	let screenOn = $state(false);
+	let day = $state(false);
+	let road = $state('');
+	let credit = $state('');
+	// How far the visitor is from Bengaluru: the milestone counts it.
+	let away = $state<Away | null>(null);
+	const km = $derived(away ? away.km.toLocaleString('en-IN') : '0');
 
-	const started = $derived(distance > 2.5);
 	const track = $derived(tracks[active]);
+	const here = $derived(places.find((p) => p.id === at));
 	const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-	const span = () => Math.max(1, driveEl.offsetHeight - window.innerHeight);
-	const topFor = (i: number) =>
-		driveEl.offsetTop + ((road?.distanceFor(i) ?? 0) / (road?.total ?? 1)) * span();
-
-	function sync() {
-		if (!road) return;
-		const p = Math.max(0, Math.min(1, (window.scrollY - driveEl.offsetTop) / span()));
-		distance = p * road.total;
-		road.drive(distance);
+	// What the driver is doing: keys and the on-screen pedals both write here.
+	const held = { left: false, right: false, gas: false, back: false, brake: false };
+	function steerNow() {
+		if (!world) return;
+		world.input.steer = (held.left ? 1 : 0) - (held.right ? 1 : 0);
+		world.input.throttle = (held.gas ? 1 : 0) - (held.back ? 1 : 0);
+		world.input.brake = held.brake;
+	}
+	function press(control: keyof typeof held, down: boolean) {
+		if (down && autopilot) setAutopilot(false);
+		held[control] = down;
+		steerNow();
 	}
 
-	function go(index: number, play = false) {
-		const i = Math.max(0, Math.min(tracks.length - 1, index));
-		if (road) {
-			window.scrollTo({ top: topFor(i), behavior: calm() ? 'auto' : 'smooth' });
-		}
-		if (play) {
+	function setAutopilot(on: boolean) {
+		autopilot = on;
+		world?.setAutopilot(on);
+	}
+
+	function setDay(on: boolean) {
+		day = on;
+		world?.setDay(on);
+	}
+
+	function start(ride: boolean) {
+		started = true;
+		radio = true;
+		player.listen();
+		setAutopilot(ride);
+		void player.play(tracks[active]);
+		canvas.focus({ preventScroll: true });
+	}
+
+	function toggleRadio() {
+		player.listen();
+		radio = !player.isPlaying(track);
+		void player.toggle(track);
+	}
+
+	// Fast travel from the full list.
+	function jump(index: number) {
+		listEl.close();
+		if (!world) {
 			player.listen();
-			void player.play(tracks[i]);
+			void player.toggle(tracks[index]);
+			return;
 		}
+		started = true;
+		radio = true;
+		world.teleport(index);
+		active = index;
+		player.listen();
+		void player.play(tracks[index]);
+		stageEl.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
 	}
 
-	const next = () => go(started ? active + 1 : 0);
-	const prev = () => go(active - 1);
+	function park() {
+		if (!here) return;
+		press('brake', true);
+		setTimeout(() => press('brake', false), 600);
+		document.getElementById(here.id)?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
+	}
 
 	function togglePlay(t: Track) {
 		player.listen();
-		if (player.isPlaying(t)) cruise = false;
 		void player.toggle(t);
 	}
 
-	function toggleCruise() {
-		cruise = !cruise;
-		if (!cruise) return;
-		go(started ? active : 0, true);
-	}
-
-	// Cruise control: when a preview ends, drive to the next billboard and play it.
+	// When a preview ends, play it again from the top if we are still beside
+	// the same billboard: a station does not go quiet until you drive on.
 	let heard = player.finished;
 	$effect(() => {
 		const count = player.finished;
 		if (count === heard) return;
 		heard = count;
-		if (!cruise) return;
-		if (active + 1 < tracks.length) go(active + 1, true);
-		else cruise = false;
+		if (radio && started) void player.play(tracks[active]);
 	});
-
-	function pickFromList(i: number) {
-		listEl.close();
-		go(i, true);
-	}
-
-	function onCanvasClick(e: MouseEvent) {
-		const i = road?.pick(e.clientX, e.clientY) ?? -1;
-		if (i >= 0) go(i, true);
-	}
-
-	function onCanvasMove(e: PointerEvent) {
-		hovering = (road?.pick(e.clientX, e.clientY) ?? -1) >= 0;
-	}
 
 	onMount(() => {
 		const restoreTheme = pageTheme('#07080c');
 		let raf = 0;
+		let inView = true;
+		let onStage = true;
 
-		try {
-			road = createRoad(
-				canvas,
-				tracks.map((t) => ({ title: t.title, year: t.year, cover: base + t.cover })),
-				{ onActive: (i) => (active = i), reducedMotion: calm() }
-			);
-			total = road.total;
-			marks = years.map((y) => road!.distanceFor(y.first) / road!.total);
-			ready = true;
-		} catch {
-			flat = true;
-		}
+		let gone = false;
+		fetch(`${base}/variant-b/koramangala.json`)
+			.then((res) => {
+				if (!res.ok) throw new Error('no map');
+				return res.json() as Promise<CityData>;
+			})
+			.then((city) => {
+				if (gone) return;
+				world = createWorld(
+					canvas,
+					city,
+					tracks.map((t) => ({ title: t.title, year: t.year, cover: base + t.cover })),
+					places,
+					{
+						onNear: (i) => {
+							active = i;
+							if (radio && started) void player.play(tracks[i]);
+						},
+						onPlace: (id) => (at = id),
+						reducedMotion: calm(),
+						day,
+						light: window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 700
+					}
+				);
+				world.setDistance(away?.km ?? null);
+				world.setRunning(onStage);
+				credit = city.credit;
+				ready = true;
+			})
+			.catch(() => {
+				// no map or no WebGL: the city becomes a plain list
+				flat = true;
+			});
+
+		void distanceToBengaluru().then((found) => {
+			if (gone || !found) return;
+			away = found;
+			world?.setDistance(found.km);
+		});
 
 		const tick = () => {
 			raf = requestAnimationFrame(tick);
-			road?.pulse(player.level('low'));
-		};
-		const onResize = () => {
-			road?.resize();
-			sync();
-		};
-		const onKey = (e: KeyboardEvent) => {
-			if (!road || listEl.open || e.metaKey || e.ctrlKey || e.altKey) return;
-			if (window.scrollY > driveEl.offsetTop + span() + 40) return;
-			if (e.target instanceof Element && e.target.closest('input, textarea, select')) return;
-			if (e.key === 'ArrowRight') {
-				e.preventDefault();
-				next();
-			} else if (e.key === 'ArrowLeft') {
-				e.preventDefault();
-				prev();
+			if (!world || !inView) return;
+			world.pulse(player.level('low'));
+			kmh = Math.round(world.speed());
+			road = world.road();
+			if (mapEl) {
+				const size = mapEl.clientWidth;
+				const dpr = Math.min(window.devicePixelRatio || 1, 3);
+				if (mapEl.width !== Math.round(size * dpr)) mapEl.width = mapEl.height = Math.round(size * dpr);
+				const ctx = mapEl.getContext('2d')!;
+				ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+				world.drawMap(ctx, size, active);
 			}
 		};
-		// In-page links glide to their section.
+
+		const keys: Record<string, keyof typeof held> = {
+			ArrowLeft: 'left',
+			a: 'left',
+			ArrowRight: 'right',
+			d: 'right',
+			ArrowUp: 'gas',
+			w: 'gas',
+			ArrowDown: 'back',
+			s: 'back',
+			' ': 'brake'
+		};
+		const onKey = (e: KeyboardEvent) => {
+			const control = keys[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+			if (e.type === 'keyup') {
+				if (control) press(control, false);
+				return;
+			}
+			if (!world || !started || !inView || listEl.open || e.metaKey || e.ctrlKey || e.altKey) return;
+			if (e.target instanceof Element && e.target.closest('input, textarea, select, button, a')) {
+				// let buttons and links keep Space and Enter
+				if (e.key === ' ' || e.key === 'Enter') return;
+			}
+			if (control) {
+				e.preventDefault();
+				press(control, true);
+			} else if (e.key === 'Enter' && at) {
+				e.preventDefault();
+				park();
+			}
+		};
+		const release = () => {
+			for (const k of Object.keys(held) as (keyof typeof held)[]) held[k] = false;
+			steerNow();
+		};
 		const onClick = (e: MouseEvent) => {
 			const link = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[href^="#"]');
 			const id = link?.getAttribute('href')?.slice(1);
@@ -155,29 +255,39 @@
 			target.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
 		};
 
-		const io = new IntersectionObserver(([entry]) => road?.setRunning(entry.isIntersecting));
-		io.observe(driveEl);
+		// Driving only happens while the city is on screen.
+		const io = new IntersectionObserver(
+			([entry]) => {
+				inView = entry.intersectionRatio > 0.5;
+				onStage = entry.isIntersecting;
+				world?.setRunning(onStage);
+				if (!inView) release();
+			},
+			{ threshold: [0, 0.5, 1] }
+		);
+		io.observe(stageEl);
 
-		if (road) {
-			raf = requestAnimationFrame(tick);
-			window.addEventListener('scroll', sync, { passive: true });
-			window.addEventListener('resize', onResize);
-			window.addEventListener('keydown', onKey);
-			sync();
-		}
+		const onResize = () => world?.resize();
+		raf = requestAnimationFrame(tick);
+		window.addEventListener('resize', onResize);
+		window.addEventListener('keydown', onKey);
+		window.addEventListener('keyup', onKey);
+		window.addEventListener('blur', release);
 		document.addEventListener('click', onClick);
 
 		return () => {
+			gone = true;
 			restoreTheme();
 			cancelAnimationFrame(raf);
 			io.disconnect();
-			window.removeEventListener('scroll', sync);
 			window.removeEventListener('resize', onResize);
 			window.removeEventListener('keydown', onKey);
+			window.removeEventListener('keyup', onKey);
+			window.removeEventListener('blur', release);
 			document.removeEventListener('click', onClick);
 			player.close();
-			road?.dispose();
-			road = null;
+			world?.dispose();
+			world = null;
 		};
 	});
 </script>
@@ -199,125 +309,165 @@
 	</svg>
 {/snippet}
 
+{#snippet pedal(control: 'left' | 'right' | 'gas' | 'back', label: string, d: string)}
+	<button
+		type="button"
+		class="pedal {control}"
+		aria-label={label}
+		onpointerdown={(e) => {
+			e.currentTarget.setPointerCapture(e.pointerId);
+			press(control, true);
+		}}
+		onpointerup={() => press(control, false)}
+		onpointercancel={() => press(control, false)}
+		onlostpointercapture={() => press(control, false)}
+		oncontextmenu={(e) => e.preventDefault()}
+	>
+		<svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"
+			><path {d} fill="none" stroke="currentColor" stroke-width="2.25" /></svg
+		>
+	</button>
+{/snippet}
+
 <div class="vb">
 	<a class="skip" href="#drive-in">Skip the drive</a>
 
 	<main>
-		<!-- The drive: the page's scroll position is the distance travelled. -->
-		<section
-			class="drive"
-			class:flat
-			bind:this={driveEl}
-			style:height={flat ? 'auto' : `calc(100svh + ${tracks.length * 42}svh)`}
-			aria-label="Every single, as a night drive"
-		>
-			<div class="stage">
-				<canvas
-					bind:this={canvas}
-					class:ready
-					class:hovering
-					onclick={onCanvasClick}
-					onpointermove={onCanvasMove}
-					aria-hidden="true"
-				></canvas>
+		<!-- The city: drive it, and the billboards you pass come on the radio. -->
+		<section class="drive" class:flat class:started class:day bind:this={stageEl} aria-label="Koramangala, Bengaluru: every King E single is a hoarding beside the road">
+			<canvas
+				bind:this={canvas}
+				class:ready
+				tabindex="-1"
+				aria-label="A drive through Koramangala, Bengaluru, where every King E single is a hoarding beside the road"
+			></canvas>
 
-				<header class="top">
-					<a class="mark" href="{base}/variant-b/" aria-label="King E, start of the road">
-						<img src="{base}/images/logo.png" alt="" width="34" height="34" />
-					</a>
-					<nav aria-label="Sections">
-						<a href="#drive-in">Videos</a>
-						<a href="#story">Story</a>
-						<a href="#contact">Book</a>
-						<button type="button" class="list-open" onclick={() => listEl.showModal()}>
-							All {tracks.length} singles
-						</button>
-					</nav>
-				</header>
+			<header class="top">
+				<a class="mark" href="{base}/variant-b/" aria-label="King E, back to the start">
+					<img src="{base}/images/logo.png" alt="" width="34" height="34" />
+				</a>
+				<nav aria-label="Sections">
+					<a href="#drive-in">Videos</a>
+					<a href="#story">Story</a>
+					<a href="#contact">Book</a>
+					<button type="button" class="list-open" onclick={() => listEl.showModal()}>
+						All {tracks.length} singles
+					</button>
+				</nav>
+			</header>
 
-				<div class="scrim" class:gone={started || flat} aria-hidden="true"></div>
-				<div class="intro" class:gone={started && !flat}>
+			{#if !started || flat}
+				<div class="scrim" aria-hidden="true"></div>
+				<div class="intro">
 					<p class="kicker">{copy.what}</p>
 					<h1>King E</h1>
 					<p class="lede">
-						Every single he has released is a billboard on this road. Drive it from the first one in
-						{tracks[0].year} to the newest.
+						This is Koramangala, Bengaluru, built from the real map. Every single he has released is
+						a hoarding by the road. Drive past one and it comes on the radio.
 					</p>
 					{#if !flat}
-						<p class="hint">
-							<button type="button" class="start" onclick={() => go(0)}>Start driving</button>
-							<span>or scroll</span>
+						<p class="begin">
+							<button type="button" class="start" onclick={() => start(false)}>Start driving</button>
+							<button type="button" class="ride" onclick={() => start(true)}>Ride along instead</button>
+						</p>
+						<p class="keys">
+							<span class="desk"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys steer. <kbd>Space</kbd> brakes.</span>
+							<span class="touch">Steer with the arrows on the left, drive with the pedals on the right.</span>
 						</p>
 					{/if}
 				</div>
+			{/if}
 
-				{#if !flat}
-					<div class="dash" class:on={started} inert={!started}>
-						<article class="sign" aria-live="polite">
-							<p class="exit">
-								<span>Exit {active + 1}</span> of {tracks.length}
-							</p>
-							<h2>{track.title}</h2>
-							<p class="meta">
-								{#if track.feat}<span>with {track.feat}</span>{/if}
-								<span>{formatDate(track.released)}</span>
-								<span>{track.duration}</span>
-							</p>
-							<div class="actions">
-								<button type="button" class="play" onclick={() => togglePlay(track)}>
-									{@render playIcon(player.isPlaying(track))}
-									{player.isPlaying(track) ? 'Pause' : 'Play preview'}
-								</button>
-								<a href={track.appleMusic} target="_blank" rel="noopener noreferrer">Full song</a>
-							</div>
-							<div class="bar" aria-hidden="true">
-								<i style:transform="scaleX({player.isCurrent(track) ? player.progress : 0})"></i>
-							</div>
-							{#if player.isCurrent(track) && player.failed}
-								<p class="fail">The preview would not load. The full song link still works.</p>
-							{/if}
-						</article>
-
-						<div class="wheel">
-							<button type="button" onclick={prev} disabled={active === 0} aria-label="Previous single">
-								<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"
-									><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" /></svg
-								>
+			{#if !flat && started}
+				<div class="hud">
+					<article class="sign" aria-live="polite">
+						<p class="exit">
+							<span>On the radio</span> {active + 1} of {tracks.length}
+						</p>
+						<h2>{track.title}</h2>
+						<p class="meta">
+							{#if track.feat}<span>with {track.feat}</span>{/if}
+							<span>{formatDate(track.released)}</span>
+							<span>{track.duration}</span>
+						</p>
+						<div class="actions">
+							<button type="button" class="play" onclick={toggleRadio}>
+								{@render playIcon(player.isPlaying(track))}
+								{player.isPlaying(track) ? 'Pause' : 'Play'}
 							</button>
+							<a href={track.appleMusic} target="_blank" rel="noopener noreferrer">Full song</a>
+						</div>
+						<div class="bar" aria-hidden="true">
+							<i style:transform="scaleX({player.isCurrent(track) ? player.progress : 0})"></i>
+						</div>
+						{#if player.isCurrent(track) && player.failed}
+							<p class="fail">The preview would not load. The full song link still works.</p>
+						{/if}
+					</article>
+
+					<div class="gauges">
+						<canvas class="map" bind:this={mapEl} aria-hidden="true"></canvas>
+						<p class="speed"><strong>{kmh}</strong> km/h</p>
+						<p class="road" aria-live="polite">{road || 'Off the lap'}</p>
+						<div class="switches">
 							<button
 								type="button"
-								class="cruise"
-								aria-pressed={cruise}
-								onclick={toggleCruise}
-								title="Plays every single in order and drives you between them"
+								class="auto"
+								aria-pressed={autopilot}
+								onclick={() => setAutopilot(!autopilot)}
+								title="The car drives the lap for you"
 							>
 								<span class="lamp" aria-hidden="true"></span>
-								Cruise
+								Autopilot
 							</button>
 							<button
 								type="button"
-								onclick={next}
-								disabled={active === tracks.length - 1}
-								aria-label="Next single"
+								class="auto sun"
+								aria-pressed={day}
+								onclick={() => setDay(!day)}
+								title="See the city by day"
 							>
-								<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"
-									><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" /></svg
-								>
+								<span class="lamp" aria-hidden="true"></span>
+								Daytime
 							</button>
 						</div>
+						<a class="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer"
+							>© OpenStreetMap</a
+						>
 					</div>
 
-					<div class="route" aria-hidden="true">
-						<i style:transform="scaleX({distance / total})"></i>
-						{#each years as y, i (y.year)}
-							<span style:left="{(marks[i] ?? 0) * 100}%">{y.year}</span>
-						{/each}
+					{#if here}
+						<div class="arrived">
+							<p>
+								<strong>{here.id === 'contact' ? `Bengaluru, ${km} km` : here.name}</strong>
+								{here.line}
+							</p>
+							<button type="button" onclick={park}>{here.go}</button>
+						</div>
+					{/if}
+
+					<div class="pedals left">
+						{@render pedal('left', 'Steer left', 'M10 3L5 8l5 5')}
+						{@render pedal('right', 'Steer right', 'M6 3l5 5-5 5')}
 					</div>
-				{/if}
-			</div>
+					<div class="pedals right">
+						{@render pedal('back', 'Brake and reverse', 'M3 6l5 5 5-5')}
+						{@render pedal('gas', 'Accelerate', 'M3 10l5-5 5 5')}
+					</div>
+				</div>
+			{/if}
+
+			{#if credit && !flat}
+				<p class="credit" class:riding={started}>
+					Koramangala, Bengaluru. Map data ©
+					<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer"
+						>OpenStreetMap</a
+					> contributors.
+				</p>
+			{/if}
 
 			{#if flat}
-				<!-- Without WebGL the road is a list; everything still plays. -->
+				<!-- Without WebGL the city is a list; everything still plays. -->
 				<div class="plain">
 					{#each years as y (y.year)}
 						<h2>{y.year}</h2>
@@ -436,11 +586,20 @@
 			<div class="stone" aria-hidden="true">
 				<span class="cap">King E</span>
 				<span class="place">Bengaluru</span>
-				<span class="km">0 <small>km</small></span>
+				<span class="km" class:long={km.length > 3}>{km} <small>km</small></span>
 			</div>
 			<div class="reach">
 				<h2 id="b-contact">You have arrived. Book King E.</h2>
 				<p>{copy.booking}</p>
+				{#if away}
+					<p class="far">
+						{#if away.km < 60}
+							You are in Bengaluru already, or close enough to count.
+						{:else}
+							Bengaluru is about {km} km from where you are{away.from ? `, in ${away.from}` : ''}.
+						{/if}
+					</p>
+				{/if}
 				<ul>
 					{#each socials as s (s.key)}
 						<li>
@@ -462,7 +621,13 @@
 
 	<footer>
 		<img src="{base}/images/EClan-White.png" alt={copy.label} width="109" height="30" loading="lazy" />
-		<p>© {new Date().getFullYear()} King E. Released on {copy.label}.</p>
+		<p>
+			© {new Date().getFullYear()} King E. Released on {copy.label}. The city is Koramangala, drawn
+			from
+			<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer"
+				>OpenStreetMap</a
+			> data.
+		</p>
 		<p class="by">
 			Site by {copy.studio}
 			<img src="{base}/images/nmmd-studio.png" alt="" width="24" height="22" loading="lazy" />
@@ -481,7 +646,7 @@
 				{#each y.tracks as t (t.slug)}
 					{@const i = tracks.indexOf(t)}
 					<li>
-						<button type="button" onclick={() => pickFromList(i)} aria-current={i === active && started ? 'true' : undefined}>
+						<button type="button" onclick={() => jump(i)} aria-current={i === active && started ? 'true' : undefined}>
 							<img src="{base}{t.cover}-320.webp" alt="" width="44" height="44" loading="lazy" />
 							<span class="t">{t.title}{#if t.feat}<small> with {t.feat}</small>{/if}</span>
 							<span class="d">{formatDate(t.released)}</span>
@@ -569,36 +734,48 @@
 	/* ---- the drive */
 	.drive {
 		position: relative;
-	}
-
-	.stage {
-		position: sticky;
-		top: 0;
 		height: 100svh;
+		min-height: 20rem;
 		overflow: hidden;
 	}
 
-	.flat .stage {
-		position: relative;
+	.drive.flat {
 		height: auto;
-		min-height: 70svh;
 	}
 
-	canvas {
+	/* by day the sky is bright: the shade at the top thins out */
+	.drive.day::before {
+		opacity: 0.45;
+	}
+
+	.drive::before {
+		transition: opacity 0.9s ease;
+	}
+
+	/* a little night at the top edge, so the menu reads over anything that passes behind it */
+	.drive::before {
+		content: '';
+		position: absolute;
+		inset: 0 0 auto;
+		z-index: 1;
+		height: 7rem;
+		background-image: linear-gradient(180deg, rgb(7 8 12 / 0.78), transparent);
+		pointer-events: none;
+	}
+
+	canvas:not(.map) {
 		position: absolute;
 		inset: 0;
 		width: 100%;
 		height: 100%;
 		opacity: 0;
+		outline: none;
 		transition: opacity 1.2s ease;
+		touch-action: pan-y;
 	}
 
 	canvas.ready {
 		opacity: 1;
-	}
-
-	canvas.hovering {
-		cursor: pointer;
 	}
 
 	.flat canvas {
@@ -608,7 +785,7 @@
 	.top {
 		position: absolute;
 		inset: 0 0 auto;
-		z-index: 3;
+		z-index: 4;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
@@ -630,6 +807,7 @@
 
 	.top nav a {
 		text-decoration: none;
+		text-shadow: 0 0 1rem var(--night);
 	}
 
 	.top nav a:hover {
@@ -643,6 +821,7 @@
 		border-radius: 0.375rem;
 		background-color: var(--green);
 		font-weight: 800;
+		white-space: nowrap;
 	}
 
 	.list-open:hover {
@@ -653,33 +832,22 @@
 		position: absolute;
 		inset: 0;
 		z-index: 1;
-		background-image: linear-gradient(90deg, rgb(7 8 12 / 0.82), rgb(7 8 12 / 0.5) 34%, transparent 62%);
+		background-image: linear-gradient(90deg, rgb(7 8 12 / 0.9), rgb(7 8 12 / 0.62) 38%, transparent 70%);
 		pointer-events: none;
-		transition: opacity 0.6s ease;
 	}
 
-	.scrim.gone {
-		opacity: 0;
+	.flat .scrim {
+		display: none;
 	}
 
 	.intro {
 		position: absolute;
 		z-index: 2;
 		left: clamp(1rem, 5vw, 5rem);
-		right: clamp(1rem, 5vw, 5rem);
+		right: clamp(2.75rem, 5vw, 5rem);
 		top: 50%;
 		max-width: 34rem;
-		transform: translateY(-58%);
-		transition:
-			opacity 0.5s ease,
-			transform 0.7s cubic-bezier(0.22, 1, 0.36, 1),
-			visibility 0.5s;
-	}
-
-	.intro.gone {
-		opacity: 0;
-		visibility: hidden;
-		transform: translateY(-70%);
+		transform: translateY(-52%);
 	}
 
 	.flat .intro {
@@ -701,27 +869,25 @@
 
 	h1 {
 		margin-top: 0.25rem;
-		font-size: clamp(4.5rem, 15vw, 11rem);
+		font-size: clamp(4.5rem, min(15vw, 26svh), 11rem);
 		font-weight: 900;
 		letter-spacing: -0.045em;
 		line-height: 0.86;
-		text-shadow: 0 0 3rem rgb(7 8 12 / 0.8);
 	}
 
 	.lede {
-		margin-top: 1.5rem;
-		max-width: 27rem;
+		margin-top: 1.25rem;
+		max-width: 28rem;
 		font-size: 1.1875rem;
 		text-wrap: pretty;
-		text-shadow: 0 0 1.5rem var(--night);
 	}
 
-	.hint {
+	.begin {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.875rem;
-		margin-top: 1.75rem;
-		color: var(--dim);
+		gap: 0.75rem 1.25rem;
+		margin-top: 1.5rem;
 	}
 
 	.start {
@@ -736,38 +902,55 @@
 		background-color: #ffe062;
 	}
 
-	.dash {
+	.ride {
+		font-weight: 600;
+		text-decoration: underline;
+		text-decoration-thickness: 0.0625rem;
+		text-underline-offset: 0.25em;
+	}
+
+	.keys {
+		margin-top: 1.25rem;
+		font-size: 0.9375rem;
+		color: var(--dim);
+	}
+
+	.keys .touch {
+		display: none;
+	}
+
+	kbd {
+		display: inline-block;
+		min-width: 1.5rem;
+		margin-right: 0.1875rem;
+		padding: 0.125rem 0.375rem 0;
+		border: 0.0625rem solid #4a505c;
+		border-radius: 0.25rem;
+		font-family: 'Overpass Mono', ui-monospace, monospace;
+		font-size: 0.8125rem;
+		text-align: center;
+		color: var(--white);
+	}
+
+	/* ---- the dashboard */
+	.hud {
 		position: absolute;
+		inset: 0;
 		z-index: 2;
-		left: clamp(1rem, 3vw, 2.5rem);
-		right: clamp(1rem, 3vw, 2.5rem);
-		bottom: 2.75rem;
-		display: flex;
-		align-items: flex-end;
-		justify-content: space-between;
-		gap: 1rem;
-		opacity: 0;
-		transform: translateY(1.5rem);
 		pointer-events: none;
-		transition:
-			opacity 0.45s ease,
-			transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
 	}
 
-	.dash.on {
-		opacity: 1;
-		transform: none;
-	}
-
-	.dash.on > * {
+	.hud > * {
 		pointer-events: auto;
 	}
 
-	/* A highway sign: green field, white keyline, yellow exit tab. */
+	/* A highway sign: green field, white keyline, yellow tab. */
 	.sign {
-		position: relative;
-		width: min(100%, 25rem);
-		padding: 1.125rem 1.25rem 1.25rem;
+		position: absolute;
+		left: clamp(1rem, 3vw, 2.5rem);
+		bottom: clamp(1rem, 3vw, 2rem);
+		width: min(23rem, calc(100% - 2rem));
+		padding: 1rem 1.125rem 1.125rem;
 		border-radius: 0.625rem;
 		background-color: var(--green);
 		box-shadow:
@@ -794,8 +977,8 @@
 	}
 
 	.sign h2 {
-		margin-top: 0.625rem;
-		font-size: clamp(1.75rem, 3.4vw, 2.375rem);
+		margin-top: 0.5rem;
+		font-size: clamp(1.5rem, 3vw, 2.125rem);
 		font-weight: 800;
 		letter-spacing: -0.02em;
 		line-height: 1.02;
@@ -830,7 +1013,7 @@
 		display: flex;
 		align-items: center;
 		gap: 1.125rem;
-		margin-top: 1rem;
+		margin-top: 0.875rem;
 		font-weight: 600;
 	}
 
@@ -838,8 +1021,8 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 0.5rem;
-		min-width: 9.75rem;
-		padding: 0.6875rem 1rem 0.5rem;
+		min-width: 6.5rem;
+		padding: 0.625rem 1rem 0.4375rem;
 		border-radius: 0.3125rem;
 		background-color: var(--white);
 		color: #06331d;
@@ -855,19 +1038,17 @@
 	}
 
 	.play:active,
-	.start:active,
-	.wheel button:active {
+	.start:active {
 		transform: translateY(1px);
 	}
 
 	.bar {
 		height: 0.1875rem;
-		margin-top: 1rem;
+		margin-top: 0.875rem;
 		background-color: rgb(255 255 255 / 0.22);
 	}
 
-	.bar i,
-	.route i {
+	.bar i {
 		display: block;
 		height: 100%;
 		background-color: var(--yellow);
@@ -879,37 +1060,112 @@
 		font-size: 0.9375rem;
 	}
 
-	.wheel {
-		display: flex;
-		flex: none;
-		border: 0.0625rem solid var(--line);
-		border-radius: 0.5rem;
-		background-color: rgb(15 17 22 / 0.86);
-		backdrop-filter: blur(0.5rem);
-	}
-
-	.wheel button {
+	/* The dashboard: one pane of smoked glass over the city. */
+	.gauges {
+		position: absolute;
+		top: 4.75rem;
+		right: clamp(2.75rem, 4vw, 3.5rem);
 		display: grid;
-		place-items: center;
-		min-width: 3rem;
-		height: 3rem;
+		justify-items: end;
+		gap: 0.375rem;
+		padding: 0.5rem;
+		border: 0.0625rem solid rgb(242 244 241 / 0.14);
+		border-radius: 0.875rem;
+		background-color: rgb(10 12 17 / 0.5);
+		background-image: var(--grain);
+		background-size: 12rem;
+		backdrop-filter: blur(1rem) saturate(1.3);
+		-webkit-backdrop-filter: blur(1rem) saturate(1.3);
 	}
 
-	.wheel button:hover:not(:disabled) {
-		background-color: rgb(255 255 255 / 0.08);
+	.map {
+		width: clamp(7.5rem, 15vw, 12.5rem);
+		aspect-ratio: 1;
+		border-radius: 0.5rem;
+		background-color: rgb(7 8 12 / 0.55);
 	}
 
-	.wheel button:disabled {
-		opacity: 0.35;
-		cursor: default;
+	.speed {
+		padding-right: 0.25rem;
+		font-family: 'Overpass Mono', ui-monospace, monospace;
+		font-size: 0.8125rem;
+		line-height: 1.1;
+		color: #c3c8d1;
 	}
 
-	.wheel .cruise {
-		display: inline-flex;
-		gap: 0.5rem;
-		padding: 0.1875rem 1rem 0;
-		border-inline: 0.0625rem solid var(--line);
+	.road {
+		max-width: clamp(7.5rem, 15vw, 12.5rem);
+		padding-right: 0.25rem;
+		overflow: hidden;
+		color: #c3c8d1;
+		font-size: 0.875rem;
+		font-weight: 600;
+		line-height: 1.2;
+		text-align: right;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.switches {
+		display: grid;
+		gap: 0.25rem;
+		width: 100%;
+		margin-top: 0.25rem;
+	}
+
+	.credit {
+		position: absolute;
+		right: clamp(2.75rem, 4vw, 3.5rem);
+		bottom: 0.625rem;
+		z-index: 2;
+		max-width: 60%;
+		color: rgb(242 244 241 / 0.72);
+		font-size: 0.75rem;
+		line-height: 1.3;
+		text-align: right;
+		text-shadow: 0 0 0.5rem var(--night), 0 0 0.125rem var(--night);
+	}
+
+	.credit a {
+		text-underline-offset: 0.15em;
+	}
+
+	/* On a phone the credit lives in the corner of the map, like any map. */
+	.osm {
+		display: none;
+		justify-self: center;
+		color: rgb(242 244 241 / 0.72);
+		font-size: 0.6875rem;
+		line-height: 1.2;
+		text-underline-offset: 0.15em;
+	}
+
+	.speed strong {
+		font-family: Overpass, sans-serif;
+		font-size: 1.75rem;
 		font-weight: 800;
+		font-variant-numeric: tabular-nums;
+		color: var(--white);
+	}
+
+	.auto {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.5625rem 0.75rem 0.375rem;
+		border-radius: 0.5rem;
+		background-color: rgb(242 244 241 / 0.1);
+		font-weight: 800;
+		white-space: nowrap;
+	}
+
+	.auto:hover {
+		background-color: rgb(242 244 241 / 0.2);
+	}
+
+	.auto.sun[aria-pressed='true'] .lamp {
+		background-color: var(--yellow);
+		box-shadow: 0 0 0.75rem var(--yellow);
 	}
 
 	.lamp {
@@ -920,28 +1176,181 @@
 		background-color: #4a505c;
 	}
 
-	.cruise[aria-pressed='true'] .lamp {
+	.auto[aria-pressed='true'] .lamp {
 		background-color: var(--red);
 		box-shadow: 0 0 0.75rem var(--red);
 	}
 
-	.route {
+	.arrived {
 		position: absolute;
-		inset: auto 0 0;
-		z-index: 2;
-		height: 0.25rem;
-		background-color: rgb(255 255 255 / 0.12);
+		left: 50%;
+		bottom: clamp(1rem, 3vw, 2rem);
+		display: flex;
+		align-items: center;
+		gap: 1rem;
+		max-width: calc(100% - 2rem);
+		padding: 0.625rem 0.625rem 0.625rem 1rem;
+		border-radius: 0.5rem;
+		background-color: var(--yellow);
+		color: #111;
+		box-shadow: 0 1rem 2.5rem rgb(0 0 0 / 0.5);
+		transform: translateX(-50%);
 	}
 
-	.route span {
+	.arrived strong {
+		margin-right: 0.375rem;
+		font-weight: 900;
+	}
+
+	.arrived button {
+		padding: 0.5625rem 0.875rem 0.375rem;
+		border-radius: 0.3125rem;
+		background-color: #111;
+		color: var(--yellow);
+		font-weight: 800;
+		white-space: nowrap;
+	}
+
+	/* On-screen controls, for hands that have no keyboard. */
+	.pedals {
 		position: absolute;
-		bottom: 0.5rem;
-		padding-left: 0.375rem;
-		border-left: 0.0625rem solid rgb(255 255 255 / 0.4);
-		font-family: 'Overpass Mono', ui-monospace, monospace;
-		font-size: 0.75rem;
-		line-height: 1.1;
-		color: var(--dim);
+		bottom: clamp(1rem, 4vw, 2rem);
+		display: none;
+		gap: 0.625rem;
+	}
+
+	.pedals.left {
+		left: 1rem;
+	}
+
+	.pedals.right {
+		right: 2.75rem;
+	}
+
+	.pedal {
+		display: grid;
+		place-items: center;
+		width: 4rem;
+		height: 4rem;
+		border: 0.0625rem solid rgb(242 244 241 / 0.4);
+		border-radius: 50%;
+		background-color: rgb(15 17 22 / 0.72);
+		backdrop-filter: blur(0.5rem);
+		touch-action: none;
+		user-select: none;
+		-webkit-touch-callout: none;
+	}
+
+	.pedal:active {
+		background-color: var(--white);
+		color: #111;
+	}
+
+	.pedal.gas {
+		border-color: var(--yellow);
+		color: var(--yellow);
+	}
+
+	@media (hover: none), (pointer: coarse) {
+		.pedals {
+			display: flex;
+		}
+
+		.keys .desk {
+			display: none;
+		}
+
+		.keys .touch {
+			display: inline;
+		}
+
+		/* the sign moves up out of the way of the thumbs */
+		.sign {
+			top: 4.5rem;
+			bottom: auto;
+			width: min(19rem, calc(100% - 11.25rem));
+			padding: 0.75rem 0.875rem 0.875rem;
+		}
+
+		.sign h2 {
+			font-size: 1.375rem;
+		}
+
+		.sign .bar {
+			margin-top: 0.625rem;
+		}
+
+		.sign .play {
+			min-width: 0;
+		}
+
+		.exit {
+			font-size: 0.75rem;
+			letter-spacing: 0.03em;
+			white-space: nowrap;
+		}
+
+		.sign .actions {
+			gap: 0.75rem;
+			white-space: nowrap;
+		}
+
+		.arrived {
+			bottom: 6.5rem;
+		}
+
+		/* between the thumbs, where nothing else is */
+		.credit {
+			left: 50%;
+			right: auto;
+			width: max-content;
+			max-width: calc(100% - 19rem);
+			text-align: center;
+			transform: translateX(-50%);
+		}
+	}
+
+	/* The narrowest phones: the sign keeps only what matters. */
+	@media (max-width: 23rem) {
+		.sign {
+			left: 0.625rem;
+			width: calc(100% - 9.5rem);
+		}
+
+		.exit {
+			font-size: 0;
+		}
+
+		.exit span {
+			font-size: 0.75rem;
+		}
+
+		.meta span:first-child:not(:last-child),
+		.meta span:last-child,
+		.sign .actions a {
+			display: none;
+		}
+
+		.map {
+			width: 5.5rem;
+		}
+
+		.gauges {
+			right: 2.5rem;
+		}
+
+		.pedals.right {
+			right: 2.25rem;
+		}
+
+		.pedals {
+			gap: 0.375rem;
+		}
+
+		.pedal {
+			width: 3.5rem;
+			height: 3.5rem;
+		}
 	}
 
 	.plain {
@@ -1208,6 +1617,22 @@
 		font-size: 1.25rem;
 	}
 
+	/* thousands of kilometres need smaller figures to fit the stone */
+	.km.long {
+		padding-top: 0.75rem;
+		font-size: clamp(2.25rem, 4.4vw, 3.5rem);
+	}
+
+	.km.long small {
+		display: block;
+		margin-top: 0.375rem;
+		font-size: 1rem;
+	}
+
+	.far {
+		font-weight: 800;
+	}
+
 	.reach h2 {
 		max-width: 36rem;
 		font-size: clamp(2.25rem, 5.5vw, 4.25rem);
@@ -1364,37 +1789,60 @@
 			display: none;
 		}
 
-		.intro {
-			top: 46%;
-		}
-
 		.scrim {
-			background-image: linear-gradient(
-				180deg,
-				transparent 12%,
-				rgb(7 8 12 / 0.8) 30%,
-				rgb(7 8 12 / 0.8) 60%,
-				transparent 84%
-			);
+			background-image: linear-gradient(180deg, rgb(7 8 12 / 0.55), rgb(7 8 12 / 0.82) 45%, rgb(7 8 12 / 0.7));
 		}
 
-		.route span:last-of-type {
+		.gauges {
+			right: 2.75rem;
+			width: 7.25rem;
+			padding: 0.4375rem;
+			border-radius: 0.75rem;
+		}
+
+		.map {
+			width: 100%;
+		}
+
+		.road {
+			max-width: 100%;
+			font-size: 0.8125rem;
+		}
+
+		.gauges .speed {
+			font-size: 0.75rem;
+		}
+
+		.gauges .auto {
+			gap: 0.375rem;
+			padding: 0.5rem 0.5rem 0.3125rem;
+			font-size: 0.75rem;
+		}
+
+		.osm {
+			display: block;
+		}
+
+		/* before the drive there are no pedals, so the credit has the full width */
+		.credit {
+			left: 1rem;
+			right: 2.75rem;
+			width: auto;
+			max-width: none;
+			text-align: center;
+			transform: none;
+		}
+
+		.credit.riding {
 			display: none;
 		}
 
-		.dash {
-			flex-direction: column-reverse;
+		.arrived {
+			flex-direction: column;
 			align-items: stretch;
-			bottom: 2.25rem;
-			gap: 0.625rem;
-		}
-
-		.sign {
-			width: auto;
-		}
-
-		.wheel {
-			align-self: flex-end;
+			gap: 0.5rem;
+			padding: 0.75rem;
+			text-align: center;
 		}
 
 		.stops {
@@ -1417,10 +1865,88 @@
 		}
 	}
 
+	@media (max-width: 40rem) and (hover: none), (max-width: 40rem) and (pointer: coarse) {
+		.sign {
+			width: calc(100% - 11.5rem);
+		}
+	}
+
+	@media (max-width: 23rem) {
+		.gauges {
+			width: 6.25rem;
+		}
+
+		.sign {
+			width: calc(100% - 10rem);
+		}
+
+		.gauges .auto {
+			padding-inline: 0.3125rem;
+			font-size: 0.6875rem;
+		}
+	}
+
+	/* A phone on its side: little height, so everything tightens. */
+	@media (max-height: 30rem) {
+		.lede {
+			margin-top: 0.75rem;
+			font-size: 1rem;
+		}
+
+		.begin,
+		.keys {
+			margin-top: 0.75rem;
+		}
+
+		/* the dashboard lies down: map on the left, readouts beside it */
+		.gauges {
+			top: 4rem;
+			grid-template-columns: auto auto;
+			align-items: end;
+			width: auto;
+		}
+
+		.map {
+			grid-row: 1 / span 2;
+			width: 5rem;
+		}
+
+		.road {
+			align-self: start;
+			max-width: 6.5rem;
+		}
+
+		.switches {
+			grid-column: 1 / -1;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+
+		.gauges .auto {
+			padding: 0.5rem 0.5rem 0.3125rem;
+			font-size: 0.8125rem;
+		}
+
+		.osm {
+			grid-column: 1 / -1;
+		}
+
+		.sign {
+			width: min(19rem, calc(100% - 18rem));
+		}
+
+		.sign .actions,
+		.sign .bar {
+			margin-top: 0.5rem;
+		}
+
+		.pedal {
+			width: 3.5rem;
+			height: 3.5rem;
+		}
+	}
+
 	@media (prefers-reduced-motion: reduce) {
-		.intro,
-		.dash,
-		canvas {
+		canvas:not(.map) {
 			transition: none;
 		}
 	}

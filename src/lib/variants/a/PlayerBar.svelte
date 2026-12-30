@@ -72,7 +72,11 @@
 		height: 5rem;
 		padding-inline: var(--margin);
 		padding-bottom: env(safe-area-inset-bottom, 0);
-		background-color: var(--paper);
+		background-color: color-mix(in srgb, var(--paper) 82%, transparent);
+		background-image: var(--grain-ink);
+		background-size: 15rem;
+		backdrop-filter: blur(1.25rem) saturate(1.6);
+		-webkit-backdrop-filter: blur(1.25rem) saturate(1.6);
 		color: var(--paper-ink);
 		animation: slide-up 0.45s var(--ease-out);
 	}

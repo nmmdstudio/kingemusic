@@ -6,7 +6,8 @@
 
 	// The pinned poster: the name holds its place while the covers of the
 	// singles pass through one frame beneath it. Plain sticky positioning;
-	// the page's own scroll does the work.
+	// each cover is drawn over the last one exactly as far as you have
+	// scrolled, then rests before the next one starts.
 	let {
 		index = $bindable(0),
 		pinned = $bindable(true)
@@ -21,15 +22,23 @@
 	const isPlaying = $derived(player.isPlaying(current.track));
 
 	let wrapEl: HTMLElement;
+	const coverEls: HTMLImageElement[] = $state([]);
 
 	onMount(() => {
 		let raf = 0;
+		const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const clamp = (v: number) => Math.max(0, Math.min(1, v));
 		const measure = () => {
 			raf = 0;
 			const rect = wrapEl.getBoundingClientRect();
 			const travel = Math.max(1, rect.height - window.innerHeight);
-			const p = Math.max(0, Math.min(1, -rect.top / travel));
-			index = Math.min(run.length - 1, Math.floor(p * run.length));
+			// one unit of `at` per cover: it wipes in over the middle half, then holds
+			const at = clamp(-rect.top / travel) * (run.length - 1);
+			index = Math.min(run.length - 1, Math.floor(at + 0.45));
+			coverEls.forEach((el, i) => {
+				const shown = i === 0 ? 1 : calm ? Number(i <= index) : clamp((at - (i - 1) - 0.3) / 0.5);
+				el.style.setProperty('--shown', shown.toFixed(4));
+			});
 			pinned = rect.bottom > 72;
 		};
 		const onScroll = () => {
@@ -58,8 +67,9 @@
 		<div class="frame">
 			{#each run as item, i (item.slug)}
 				<img
+					bind:this={coverEls[i]}
 					class="cover"
-					class:is-on={i <= index}
+					style="--shown: {i === 0 ? 1 : 0}"
 					src="{base}{item.track.cover}-900.webp"
 					alt={i === index ? `Cover of ${item.track.title}` : ''}
 					width="900"
@@ -96,7 +106,7 @@
 <style>
 	.hero {
 		position: relative;
-		height: calc(100svh + var(--n) * 28svh);
+		height: calc(100svh + (var(--n) - 1) * 32svh);
 		background-color: var(--ground);
 		color: var(--ink);
 		transition:
@@ -108,7 +118,6 @@
 		position: sticky;
 		top: 0;
 		height: 100svh;
-		min-height: 34rem;
 		overflow: hidden;
 	}
 
@@ -117,7 +126,7 @@
 		inset: calc(var(--header-h) + 1svh) 0 auto 0;
 		z-index: 2;
 		font-size: var(--step-display);
-		line-height: 0.9;
+		line-height: 1;
 		text-align: center;
 		white-space: nowrap;
 		pointer-events: none;
@@ -141,13 +150,9 @@
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
-		clip-path: inset(100% 0 0 0);
-		transition: clip-path 0.7s var(--ease-out);
+		/* --shown runs from 0 to 1 with the scroll: the cover rises into the frame */
+		clip-path: inset(calc((1 - var(--shown, 0)) * 100%) 0 0 0);
 		user-select: none;
-	}
-
-	.cover.is-on {
-		clip-path: inset(0);
 	}
 
 	.caption {
@@ -199,10 +204,14 @@
 	   sentence under the cover, the action in the bottom-right corner. */
 	@media (max-width: 51.99rem) {
 		.stage {
-			--title-size: min(27vw, 24svh);
-			--cover-size: min(100vw - 2 * var(--margin), 50svh);
+			--title-size: min(36vw, 24svh);
+			--cover-top: calc(var(--header-h) + var(--title-size) * 0.68);
+			/* whatever height is left once the name, the words and the button have theirs */
+			--cover-size: min(
+				100vw - 2 * var(--margin),
+				100svh - var(--cover-top) - 12.25rem - var(--player-h)
+			);
 			--cover-left: calc(50% - var(--cover-size) / 2);
-			--cover-top: calc(var(--header-h) + var(--title-size) * 0.56);
 		}
 
 		.title {
@@ -240,9 +249,4 @@
 		}
 	}
 
-	@media (prefers-reduced-motion: reduce) {
-		.cover {
-			transition: none;
-		}
-	}
 </style>

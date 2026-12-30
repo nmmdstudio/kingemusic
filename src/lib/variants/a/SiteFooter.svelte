@@ -45,7 +45,7 @@
 		</nav>
 
 		<div class="credits" data-rise>
-			<p>Released by E Clan Records. Site by NMMD Studio.</p>
+			<p>Released by E Clan Records. Site by Nammade Studio.</p>
 			<div class="lockup">
 				<img
 					src="{base}/images/EClan-White.png"
@@ -56,7 +56,7 @@
 				/>
 				<img
 					src="{base}/images/nmmd-studio.png"
-					alt="NMMD Studio"
+					alt="Nammade Studio"
 					width="72"
 					height="66"
 					loading="lazy"
@@ -80,10 +80,11 @@
 	}
 
 	.name {
-		font-size: min(30vw, 30rem);
-		font-weight: 900;
-		letter-spacing: -0.04em;
-		line-height: 0.82;
+		font-family: var(--display);
+		font-size: min(41vw, 40rem);
+		font-weight: 400;
+		line-height: 0.86;
+		text-transform: uppercase;
 		white-space: nowrap;
 	}
 
@@ -100,10 +101,12 @@
 	}
 
 	h2 {
+		font-family: var(--font);
 		font-size: var(--step-body);
 		font-weight: 500;
 		letter-spacing: 0;
 		line-height: 1.5;
+		text-transform: none;
 	}
 
 	ul {
@@ -119,10 +122,11 @@
 	.listen a {
 		display: inline-block;
 		color: var(--field-yellow);
+		font-family: var(--display);
 		font-size: var(--step-head);
-		font-weight: 900;
-		letter-spacing: -0.04em;
-		line-height: 1.02;
+		font-weight: 400;
+		line-height: 1.04;
+		text-transform: uppercase;
 		text-decoration: none;
 		transition: transform 0.3s var(--ease-out);
 	}

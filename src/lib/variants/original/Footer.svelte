@@ -294,7 +294,7 @@
 					<path d="M3.5 3.5 14.5 14.5M14.5 3.5 3.5 14.5" />
 				</svg>
 			</span>
-			<img class="footer-logo-nmmd h-[2rem] w-auto object-contain opacity-95 transition-opacity duration-300 hover:opacity-100 sm:h-[2.625rem]" src="{base}/original/images/footer-assets/image%207.png" alt="NMMD Studio" draggable="false" />
+			<img class="footer-logo-nmmd h-[2rem] w-auto object-contain opacity-95 transition-opacity duration-300 hover:opacity-100 sm:h-[2.625rem]" src="{base}/original/images/footer-assets/image%207.png" alt="Nammade Studio" draggable="false" />
 		</div>
 	</div>
 </section>

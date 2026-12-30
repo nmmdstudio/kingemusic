@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import Lenis from 'lenis';
 	import SiteNav from '$lib/variants/a/SiteNav.svelte';
 	import HeroRun from '$lib/variants/a/HeroRun.svelte';
 	import Singles from '$lib/variants/a/Singles.svelte';
@@ -11,6 +12,7 @@
 	import { heroRun } from '$lib/data/site';
 	import { pageTheme } from '$lib/page-theme';
 	import VariantSwitch from '$lib/VariantSwitch.svelte';
+	import Grain from '$lib/Grain.svelte';
 	import '$lib/variants/a/a.css';
 
 	let heroIndex = $state(0);
@@ -34,15 +36,37 @@
 		);
 		document.querySelectorAll('[data-rise]').forEach((el) => io.observe(el));
 
-		// In-page links glide to their section (instant under reduced motion).
+		// The wheel is smoothed, so the pinned frames move like film instead of
+		// in steps. Touch keeps the phone's own scrolling, and reduced motion
+		// keeps the browser's.
 		const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const lenis = calm ? null : new Lenis({ smoothWheel: true, lerp: 0.11, syncTouch: false });
+		let raf = 0;
+		if (lenis) {
+			const tick = (time: number) => {
+				lenis.raf(time);
+				raf = requestAnimationFrame(tick);
+			};
+			raf = requestAnimationFrame(tick);
+		}
+
+		// In-page links glide to their section (instant under reduced motion).
 		const onClick = (e: MouseEvent) => {
 			const link = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[href^="#"]');
 			const id = link?.getAttribute('href')?.slice(1);
 			const target = id ? document.getElementById(id) : null;
 			if (!target) return;
 			e.preventDefault();
-			target.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+			if (lenis) {
+				const far = Math.abs(target.getBoundingClientRect().top);
+				lenis.scrollTo(target, {
+					offset: id === 'top' ? 0 : -64,
+					duration: Math.min(1.6, 0.6 + far / 5000),
+					easing: (t) => 1 - Math.pow(1 - t, 4)
+				});
+			} else {
+				target.scrollIntoView({ behavior: 'auto', block: 'start' });
+			}
 			try {
 				history.replaceState(null, '', `#${id}`);
 			} catch {
@@ -52,6 +76,8 @@
 		document.addEventListener('click', onClick);
 
 		return () => {
+			cancelAnimationFrame(raf);
+			lenis?.destroy();
 			restoreTheme();
 			io.disconnect();
 			document.removeEventListener('click', onClick);
@@ -61,7 +87,7 @@
 
 <svelte:head>
 	<link
-		href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;500;900&display=swap"
+		href="https://fonts.googleapis.com/css2?family=Anton&family=Instrument+Sans:wght@400;500;600&display=swap"
 		rel="stylesheet"
 	/>
 </svelte:head>
@@ -84,6 +110,7 @@
 </div>
 
 <VariantSwitch current="a" />
+<Grain />
 
 <style>
 	.skip {

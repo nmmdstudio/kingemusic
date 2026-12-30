@@ -13,7 +13,8 @@
 		"lint": "eslint .",
 		"build:static": "STATIC_BUILD=1 vite build",
 		"sync:catalog": "node scripts/sync-catalog.mjs",
-		"sync:videos": "node scripts/sync-videos.mjs"
+		"sync:videos": "node scripts/sync-videos.mjs",
+		"sync:city": "node scripts/sync-city.mjs"
 	},
 	"devDependencies": {
 		"@eslint/js": "^9",

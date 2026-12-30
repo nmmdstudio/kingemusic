@@ -68,7 +68,7 @@
 	}
 
 	onMount(() => {
-		const restoreTheme = pageTheme('#efe9dc');
+		const restoreTheme = pageTheme('#e9e2cf');
 		const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		const onClick = (e: MouseEvent) => {
 			const link = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[href^="#"]');
@@ -106,6 +106,7 @@
 
 <div class="vd" class:has-ticker={!!player.current}>
 	<a class="skip" href="#listings">Skip to the listings</a>
+	<div class="sheet">
 
 	<header class="masthead">
 		<div class="ears">
@@ -248,6 +249,7 @@
 			<header class="section-head">
 				<h2 id="d-listings">The Listings</h2>
 				<p>Every single, newest first. Each line plays a thirty-second preview.</p>
+				<span class="folio">Page 2</span>
 			</header>
 			<ol class="table">
 				{#each catalog as t, i (t.slug)}
@@ -274,6 +276,7 @@
 			<header class="section-head">
 				<h2 id="d-showing">Now Showing</h2>
 				<p>Music videos, lyric videos and live sets from his channel. Pick one; it plays in the frame.</p>
+				<span class="folio">Page 3</span>
 			</header>
 			<div class="cinema">
 				<div class="frame">
@@ -320,7 +323,7 @@
 
 		<!-- Editorial -->
 		<section id="editorial" class="editorial" aria-labelledby="d-editorial">
-			<p class="kicker">Editorial</p>
+			<p class="kicker">Editorial <span class="folio">Page 4</span></p>
 			<h2 id="d-editorial">{mission[0].lead} {mission[0].text}</h2>
 			<div class="essay">
 				{#each mission.slice(1) as part (part.image)}
@@ -345,6 +348,7 @@
 			<header class="section-head">
 				<h2 id="d-classifieds">Classifieds</h2>
 				<p>Bookings, where to listen and the small print.</p>
+				<span class="folio">Page 5</span>
 			</header>
 			<ul>
 				<li class="big">
@@ -377,6 +381,7 @@
 		<p>© {new Date().getFullYear()} King E. The King E Record is his website, not a real newspaper.</p>
 		<p>Set and printed by {copy.studio}.</p>
 	</footer>
+	</div>
 
 	<!-- The stop press: what is playing -->
 	{#if player.current}
@@ -400,16 +405,20 @@
 
 <style>
 	.vd {
-		--paper: #efe9dc;
-		--ink: #16140f;
+		--paper: #ece5d3;
+		--ink: #1a1712;
 		--soft: #5a5347;
 		--hair: #b9b09d;
 		--red: #b8231a;
 		--body: 'Source Serif 4', Georgia, 'Times New Roman', serif;
 		--head: 'Playfair Display', Georgia, serif;
 		--label: 'Libre Franklin', 'Helvetica Neue', Arial, sans-serif;
-		padding: 0 clamp(1rem, 4vw, 3.5rem);
+		/* The whole page is newsprint: off-white stock that is not quite even,
+		   with grain and long fibres in it. No desk, no folds. */
+		position: relative;
 		background-color: var(--paper);
+		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='900'%3E%3Cfilter id='m' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.45  0 0 0 0 0.33  0 0 0 0 0.14  0 0 0 0.42 -0.14'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E");
+		background-size: 56rem;
 		color: var(--ink);
 		color-scheme: light;
 		font-family: var(--body);
@@ -419,6 +428,27 @@
 
 	.vd.has-ticker {
 		padding-bottom: 4rem;
+	}
+
+	.vd::before,
+	.vd::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: 2;
+		pointer-events: none;
+	}
+
+	/* grain */
+	.vd::before {
+		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.24  0 0 0 0 0.18  0 0 0 0 0.1  0 0 0 0.9 -0.28'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+		opacity: 0.46;
+	}
+
+	/* fibres, lying along the grain of the sheet */
+	.vd::after {
+		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='400'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.008 0.55' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.3  0 0 0 0 0.22  0 0 0 0 0.1  0 0 0 0.7 -0.3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+		opacity: 0.26;
 	}
 
 	.vd :global(::selection) {
@@ -486,11 +516,29 @@
 		transform: none;
 	}
 
-	.masthead,
-	main,
-	footer {
-		max-width: 86rem;
+	/* The printed area: a broadsheet's width, centred on the stock. The ink
+	   has bled a hair into the paper. */
+	.sheet {
+		position: relative;
+		max-width: 92rem;
 		margin-inline: auto;
+		padding: clamp(0.5rem, 1.6vw, 1.5rem) clamp(1rem, 3.2vw, 3rem) 0;
+		text-shadow: 0 0 0.03125rem rgb(26 23 18 / 0.45);
+	}
+
+	.folio {
+		margin-left: auto;
+		font-family: var(--label);
+		font-size: 0.8125rem;
+		font-weight: 500;
+		font-style: normal;
+		letter-spacing: 0;
+		text-transform: none;
+		color: var(--soft);
+	}
+
+	.kicker .folio {
+		float: right;
 	}
 
 	/* ---- masthead */
@@ -599,7 +647,13 @@
 		position: relative;
 		display: block;
 		width: 100%;
-		background-color: var(--ink);
+	}
+
+	/* Ink on paper: the stock shows through the light parts of every picture. */
+	.plate img,
+	.photos img,
+	.briefs img {
+		mix-blend-mode: multiply;
 	}
 
 	.plate img,
@@ -608,7 +662,7 @@
 		display: block;
 		width: 100%;
 		height: auto;
-		filter: grayscale(1) contrast(1.12);
+		filter: grayscale(1) contrast(1.25) brightness(1.06);
 		transition: filter 0.4s ease;
 	}
 
@@ -625,9 +679,8 @@
 		content: '';
 		position: absolute;
 		inset: 0;
-		background-image: radial-gradient(circle at center, rgb(22 20 15 / 0.5) 0.04rem, transparent 0.05rem);
+		background-image: radial-gradient(circle at center, rgb(236 229 211 / 0.5) 0.05rem, transparent 0.06rem);
 		background-size: 0.1875rem 0.1875rem;
-		mix-blend-mode: multiply;
 		pointer-events: none;
 	}
 
@@ -707,7 +760,7 @@
 
 	.text p {
 		hyphens: auto;
-		text-wrap: pretty;
+		text-align: justify;
 	}
 
 	.place {
@@ -984,7 +1037,11 @@
 	.frame {
 		align-self: start;
 		aspect-ratio: 16 / 9;
-		background-color: var(--ink);
+		outline: 0.0625rem solid var(--ink);
+	}
+
+	.frame:has(iframe) {
+		background-color: #000;
 	}
 
 	.frame iframe,
@@ -1075,7 +1132,7 @@
 	.essay p {
 		break-inside: avoid;
 		hyphens: auto;
-		text-wrap: pretty;
+		text-align: justify;
 	}
 
 	.essay p + p {
@@ -1102,6 +1159,7 @@
 		line-height: 1.12;
 		color: var(--red);
 		hyphens: none;
+		text-align: left;
 	}
 
 	.photos {
@@ -1209,7 +1267,11 @@
 		gap: 1rem;
 		padding: 0.625rem clamp(1rem, 4vw, 3.5rem);
 		padding-right: clamp(2.75rem, 4vw, 3.5rem);
-		background-color: var(--ink);
+		background-color: color-mix(in srgb, var(--ink) 84%, transparent);
+		background-image: var(--grain);
+		background-size: 15rem;
+		backdrop-filter: blur(0.875rem) saturate(1.4);
+		-webkit-backdrop-filter: blur(0.875rem) saturate(1.4);
 		color: var(--paper);
 		font-family: var(--label);
 		font-size: 0.9375rem;
@@ -1368,6 +1430,11 @@
 	@media print {
 		.ticker {
 			display: none;
+		}
+
+		.vd {
+			padding: 0;
+			background: none;
 		}
 	}
 </style>
