@@ -19,6 +19,8 @@
 	import VariantSwitch from '$lib/VariantSwitch.svelte';
 	import { createBeat } from '$lib/variants/g/beat';
 	import { CAMERAS, createShow, type Show } from '$lib/variants/g/show';
+	import { loadCast, type Cast } from '$lib/variants/g/crowd';
+	import { loadStars, type Stars } from '$lib/variants/g/artist';
 
 	// The set runs newest first: he opens with the latest single and works
 	// back to the one that started it.
@@ -121,17 +123,24 @@
 			level: () => player.level()
 		});
 
-		const build = () => {
-			if (gone) return;
+		const light = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 700;
+		let cast: Cast | undefined;
+		const build = (loaded?: Cast, stars?: Stars) => {
+			cast = loaded;
+			if (gone || !cast || !stars) {
+				cast?.dispose();
+				if (!gone) flat = true;
+				return;
+			}
 			try {
-				show = createShow(canvas, {
+				show = createShow(canvas, cast, stars, {
 					songs: tracks.map((t) => ({ title: t.title, cover: `${base}${t.cover}-900.webp` })),
 					photos: [1, 4, 2, 3].map((n) => `${base}/images/events-card-${n}.webp`),
 					pulse: beat.pulse,
 					tick: beat.update,
 					spectrum: (size) => player.spectrum(size),
 					onCut: (index) => (camera = index),
-					light: window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 700,
+					light,
 					reducedMotion: calm()
 				});
 				ready = true;
@@ -140,10 +149,18 @@
 			}
 		};
 		// the wall is lettered in the page's own typeface, so wait for it (briefly)
-		void Promise.race([
-			document.fonts.load('900 100px Unbounded'),
-			new Promise((done) => setTimeout(done, 1500))
-		]).then(build, build);
+		// and the people in the field are loaded and taught their dances first
+		void Promise.all([
+			loadCast(base, light),
+			loadStars(base),
+			Promise.race([
+				document.fonts.load('900 100px Unbounded'),
+				new Promise((done) => setTimeout(done, 1500))
+			]).catch(() => null)
+		]).then(
+			([loaded, stars]) => build(loaded, stars),
+			() => build()
+		);
 
 		const onKey = (e: KeyboardEvent) => {
 			if (!started || !inView || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -199,6 +216,7 @@
 			document.removeEventListener('click', onClick);
 			player.close();
 			show?.dispose();
+			cast?.dispose();
 			show = null;
 		};
 	});
@@ -284,10 +302,10 @@
 					<div class="now">
 						<img src="{base}{track.cover}-320.webp" alt="" width="64" height="64" />
 						<div class="what">
-							<p class="state">{live ? 'Now performing' : player.failed && player.isCurrent(track) ? 'No preview for this one' : 'Up next'}</p>
+							<p class="state">{live ? 'Now performing' : !player.isCurrent(track) ? 'Up next' : player.failed ? 'No preview for this one' : 'Paused'}</p>
 							<p class="title">{track.title}</p>
 							<p class="meta">
-								{#if track.feat}with {track.feat} · {/if}{formatDate(track.released)} ·
+								{#if track.feat}with {track.feat} · {/if}<span class="when">{formatDate(track.released)} · </span>
 								<a href={track.appleMusic} target="_blank" rel="noopener noreferrer">Full song</a>
 							</p>
 						</div>
@@ -308,14 +326,15 @@
 						<p class="count">{String(active + 1).padStart(2, '0')} / {tracks.length}</p>
 					</div>
 
+					{#if !flat}
 					<div class="mixer">
-						<button type="button" class="noise" class:on={noise} onclick={makeNoise}>
+						<button type="button" class="noise" class:on={noise} onclick={makeNoise} aria-label="Make some noise">
 							<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
 								<path d="M5 17V8M10 17V3M15 17V8M2 12v5M18 12v5" />
 							</svg>
-							{noise ? 'Hands up' : 'Make some noise'}
+							<span class="long">{noise ? 'Hands up' : 'Make some noise'}</span>
+							<span class="short">{noise ? 'Hands up' : 'Noise'}</span>
 						</button>
-						{#if !flat}
 							<div class="cams" role="group" aria-label="Camera">
 								{#each CAMERAS as name, i (name)}
 									<button
@@ -332,8 +351,8 @@
 									Auto
 								</button>
 							</div>
-						{/if}
 					</div>
+					{/if}
 				</div>
 			{/if}
 		</section>
@@ -474,8 +493,11 @@
 	<footer>
 		<img src="{base}/images/EClan-White.png" alt={copy.label} width="109" height="30" loading="lazy" />
 		<p>
-			© {new Date().getFullYear()} King E. Released on {copy.label}. The stage, the crowd and the
-			figure on it are drawn for this page; the photographs on the screens are from his own shows.
+			© {new Date().getFullYear()} King E. Released on {copy.label}. The stage is built for this
+			page and the figure on it is a character, not a likeness; the photographs on the screens are
+			from his own shows. Characters by
+			<a href="https://quaternius.com" target="_blank" rel="noopener noreferrer">Quaternius</a>
+			(CC0).
 		</p>
 		<p class="by">
 			Site by {copy.studio}
@@ -827,6 +849,9 @@
 	}
 
 	.state {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 		font-size: 11px;
 		font-weight: 700;
 		letter-spacing: 0.12em;
@@ -934,6 +959,10 @@
 			transform 0.2s ease,
 			background-color 0.2s ease,
 			color 0.2s ease;
+	}
+
+	.noise .short {
+		display: none;
 	}
 
 	.g .noise:hover {
@@ -1364,6 +1393,16 @@
 		max-width: 70ch;
 	}
 
+	footer a {
+		color: inherit;
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+
+	footer a:hover {
+		color: var(--ink, #fff);
+	}
+
 	footer .by {
 		display: flex;
 		align-items: center;
@@ -1512,6 +1551,48 @@
 
 		.g .noise svg {
 			display: none;
+		}
+
+		.g .transport button:first-child {
+			display: none;
+		}
+
+		.state {
+			font-size: 10px;
+			letter-spacing: 0.08em;
+		}
+
+		.title {
+			font-size: 15px;
+		}
+
+		.now {
+			grid-template-columns: 44px minmax(0, 1fr) auto;
+			padding-right: 10px;
+		}
+
+		.now > img {
+			width: 44px;
+			height: 44px;
+		}
+
+		.g .cams .auto {
+			font-size: 10px;
+			letter-spacing: 0.03em;
+		}
+
+		.when {
+			display: none;
+		}
+	}
+
+	@media (max-width: 360px) {
+		.noise .long {
+			display: none;
+		}
+
+		.noise .short {
+			display: inline;
 		}
 
 		.story ol {

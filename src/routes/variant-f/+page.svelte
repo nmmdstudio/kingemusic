@@ -91,7 +91,15 @@
 
 	let band = $state<Band>('fm');
 	const start = spots.fm[spots.fm.length - 1]; // the newest single
-	let pos = $state(start);
+	// Where the needle is, in pixels along the scale. It moves every frame, so
+	// it is a plain number and the loop below writes it straight to the dial;
+	// only the things people read (which station, what date) are reactive.
+	let pos = start;
+	let tuned = $state(tracks.length - 1);
+	let needleDate = $state('');
+	let onAir = $state(tracks.length - 1); // the last station the needle came to rest on
+	let scaleEl: HTMLElement;
+	const markEls: HTMLElement[] = $state([]);
 	let locked = $state(tracks.length - 1); // station under the needle, or -1 for dead air
 	let power = $state(false);
 	let dragging = $state(false);
@@ -106,11 +114,9 @@
 
 	const nearest = (at: number, list = spots[band]) =>
 		list.reduce((best, x, i) => (Math.abs(x - at) < Math.abs(list[best] - at) ? i : best), 0);
-	const tuned = $derived(nearest(pos));
 	const track = $derived(tracks[Math.min(tuned, tracks.length - 1)]);
-	const needleDate = $derived(
-		formatDate(new Date(origin + Math.round(pos / PX_PER_DAY) * DAY).toISOString().slice(0, 10))
-	);
+	const dateAt = (at: number) =>
+		formatDate(new Date(origin + Math.round(at / PX_PER_DAY) * DAY).toISOString().slice(0, 10));
 
 	function tune(index: number) {
 		const list = spots[band];
@@ -123,6 +129,7 @@
 		band = next;
 		watching = false;
 		pos = target = remembered[next];
+		tuned = nearest(pos, spots[next]);
 		if (next !== 'fm') player.pause();
 	}
 
@@ -139,38 +146,50 @@
 		}
 	}
 
-	// Dragging the dial.
-	let from: { x: number; pos: number; moved: number } | null = null;
+	// Dragging the dial. Let go while it is moving and it coasts on a little
+	// before it settles on the nearest station.
+	let from: { x: number; pos: number; moved: number; at: number; speed: number } | null = null;
+	const within = (at: number) => {
+		const list = spots[band];
+		return Math.max(-40, Math.min(list[list.length - 1] + 40, at));
+	};
 	function down(e: PointerEvent) {
-		from = { x: e.clientX, pos, moved: 0 };
+		from = { x: e.clientX, pos, moved: 0, at: e.timeStamp, speed: 0 };
 		dragging = true;
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 	}
 	function drag(e: PointerEvent) {
 		if (!from) return;
-		const list = spots[band];
 		from.moved = Math.max(from.moved, Math.abs(e.clientX - from.x));
-		pos = target = Math.max(-40, Math.min(list[list.length - 1] + 40, from.pos - (e.clientX - from.x)));
+		const next = within(from.pos - (e.clientX - from.x));
+		const dt = Math.max(1, e.timeStamp - from.at);
+		// pixels a millisecond, smoothed so one late event does not decide the throw
+		from.speed += ((next - pos) / dt - from.speed) * 0.4;
+		from.at = e.timeStamp;
+		pos = target = next;
 	}
 	function up(e: PointerEvent) {
 		if (!from) return;
 		const tapped = from.moved < 5;
+		const throwBy = e.timeStamp - from.at < 80 ? from.speed * 180 : 0;
 		from = null;
 		dragging = false;
 		if (tapped) {
 			// A tap on the scale tunes to wherever was tapped.
 			const centre = (e.currentTarget as HTMLElement).getBoundingClientRect();
 			tune(nearest(pos + e.clientX - (centre.left + centre.width / 2)));
-		} else tune(nearest(pos));
+		} else tune(nearest(within(pos + throwBy)));
 	}
 	let wheelTimer = 0;
 	function wheel(e: WheelEvent) {
 		e.preventDefault();
-		const list = spots[band];
-		const by = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-		pos = target = Math.max(-40, Math.min(list[list.length - 1] + 40, pos + by * 0.6));
+		// a mouse wheel reports lines, a trackpad pixels
+		const unit = e.deltaMode === 1 ? 16 : 1;
+		const by = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * unit;
+		// the needle glides after the wheel instead of jumping with it
+		target = within(target + by * 0.6);
 		clearTimeout(wheelTimer);
-		wheelTimer = window.setTimeout(() => tune(nearest(pos)), 220);
+		wheelTimer = window.setTimeout(() => tune(nearest(target)), 200);
 	}
 	function dialKey(e: KeyboardEvent) {
 		const by = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0;
@@ -197,7 +216,9 @@
 			signal?.tint(palettes[band]);
 			return;
 		}
-		const src = `${base}${track.cover}-320.webp`;
+		// only once the needle has come to rest: reading a cover's colours for
+		// every station it sweeps past would make the dial stutter
+		const src = `${base}${tracks[onAir].cover}-320.webp`;
 		let stale = false;
 		palette(src).then(
 			(colours) => !stale && signal?.tint(colours),
@@ -214,26 +235,56 @@
 		let raf = 0;
 		let settled = 0;
 
-		const loop = () => {
+		let last = performance.now();
+		const near: number[] = [];
+		let bandWas = band;
+		const loop = (now: number) => {
 			raf = requestAnimationFrame(loop);
-			if (!from && Math.abs(target - pos) > 0.05) {
-				pos = calm ? target : pos + (target - pos) * 0.16;
-			} else if (!from) pos = target;
+			const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+			last = now;
+			if (!from) {
+				// ease towards the target at the same pace whatever the screen's refresh rate
+				const gap = target - pos;
+				pos = calm || Math.abs(gap) < 0.05 ? target : pos + gap * (1 - Math.exp(-dt * 11));
+			}
+			scaleEl.style.transform = `translate3d(${(-pos).toFixed(2)}px, 0, 0)`;
 
 			const list = spots[band];
 			const i = nearest(pos, list);
+			if (i !== tuned) tuned = i;
+			if (band !== bandWas) {
+				// a new band is a new set of marks, none of them styled yet
+				bandWas = band;
+				near.length = 0;
+			}
+			// marks rise as they come under the needle, like a lens over the scale
+			for (let k = 0; k < list.length; k++) {
+				const el = markEls[k];
+				if (!el) continue;
+				const rise = Math.max(0, 1 - Math.abs(list[k] - pos) / 150);
+				if (Math.abs(rise - (near[k] ?? -1)) < 0.004) continue;
+				near[k] = rise;
+				el.style.transform = `scaleY(${(1 + rise * 1.17).toFixed(3)})`;
+				el.style.opacity = (0.45 + rise * 0.55).toFixed(3);
+			}
+			near.length = list.length;
 			const off = Math.abs(list[i] - pos);
-			const now = off < LOCK ? i : -1;
-			if (now !== locked) {
-				locked = now;
-				settled = performance.now();
-				if (now < 0) player.pause();
+			const here = off < LOCK ? i : -1;
+			if (here !== locked) {
+				locked = here;
+				settled = now;
+				if (here < 0) player.pause();
+			}
+			if (locked < 0 && band === 'fm') {
+				const date = dateAt(pos);
+				if (date !== needleDate) needleDate = date;
 			}
 			// Only start a station once the needle has rested on it for a moment,
 			// so sweeping the dial does not fire every single on the way past.
-			if (band === 'fm' && power && locked >= 0 && settled && performance.now() - settled > 180) {
+			if (band === 'fm' && locked >= 0 && settled && now - settled > 180) {
 				settled = 0;
-				void player.play(tracks[locked]);
+				onAir = locked;
+				if (power) void player.play(tracks[locked]);
 			}
 			const snow = band === 'fm' ? Math.min(1, off / (LOCK * 2.5)) : 0;
 			noise.set(power && band === 'fm' ? snow : 0);
@@ -451,19 +502,15 @@
 			onwheel={wheel}
 			onkeydown={dialKey}
 		>
-			<div class="scale" style:transform="translate3d({-pos}px, 0, 0)">
+			<div class="scale" bind:this={scaleEl}>
 				{#if band === 'fm'}
 					{#each ticks as t (t.x)}
 						<span class="tick" class:year={t.year} style:left="{t.x}px">{t.label}</span>
 					{/each}
 				{/if}
 				{#each spots[band] as x, i (i)}
-					<span
-						class="mark"
-						class:here={locked === i}
-						style:left="{x}px"
-						style:--near={Math.max(0, 1 - Math.abs(x - pos) / 150).toFixed(3)}
-					>
+					<span class="mark" class:here={locked === i} style:left="{x}px">
+						<i bind:this={markEls[i]}></i>
 						{#if band !== 'fm'}<em>{names[band][i]}</em>{/if}
 					</span>
 				{/each}
@@ -919,7 +966,24 @@
 		cursor: grab;
 		touch-action: none;
 		user-select: none;
-		mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+	}
+
+	/* the scale fades out towards each end of the window */
+	.dial::before,
+	.dial::after {
+		content: '';
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		z-index: 1;
+		width: 12%;
+		background: linear-gradient(90deg, rgb(8 8 10 / 0.92), transparent);
+		pointer-events: none;
+	}
+
+	.dial::after {
+		right: 0;
+		transform: scaleX(-1);
 	}
 
 	.dial.dragging {
@@ -958,19 +1022,24 @@
 		font-weight: 500;
 	}
 
-	/* Marks rise as they near the needle, like a lens over the scale. */
+	/* Marks rise as they near the needle, like a lens over the scale. The page
+	   sets their scale and opacity as the dial moves. */
 	.mark {
-		--near: 0;
 		position: absolute;
 		top: 1.125rem;
-		width: 0.1875rem;
-		height: calc(1.5rem + var(--near) * 1.75rem);
-		margin-left: -0.09375rem;
-		background-color: var(--ink);
-		opacity: calc(0.45 + var(--near) * 0.55);
 	}
 
-	.mark.here {
+	.mark i {
+		display: block;
+		width: 0.1875rem;
+		height: 1.5rem;
+		margin-left: -0.09375rem;
+		background-color: var(--ink);
+		opacity: 0.45;
+		transform-origin: 50% 0;
+	}
+
+	.mark.here i {
 		background-color: var(--red);
 		box-shadow: 0 0 1rem var(--red);
 	}

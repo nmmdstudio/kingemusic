@@ -204,8 +204,8 @@
 	   sentence under the cover, the action in the bottom-right corner. */
 	@media (max-width: 51.99rem) {
 		.stage {
-			--title-size: min(36vw, 24svh);
-			--cover-top: calc(var(--header-h) + var(--title-size) * 0.68);
+			--title-size: min(27vw, 17svh);
+			--cover-top: calc(var(--header-h) + var(--title-size) * 0.84);
 			/* whatever height is left once the name, the words and the button have theirs */
 			--cover-size: min(
 				100vw - 2 * var(--margin),

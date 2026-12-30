@@ -23,8 +23,9 @@
 	--step-small: clamp(0.8125rem, 0.79rem + 0.1vw, 0.875rem);
 	--step-body: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
 	--step-lead: clamp(1.25rem, 1.1rem + 0.7vw, 1.625rem);
-	--step-head: clamp(2.75rem, 1.3rem + 6vw, 7.25rem);
-	--step-display: min(32vw, 54svh);
+	--step-head: clamp(2.5rem, 1.5rem + 3.6vw, 5.25rem);
+	/* the name: tall enough to own the screen, short enough to leave the cover alone */
+	--step-display: min(21vw, 33svh);
 
 	--margin: clamp(1rem, 2.2vw, 2rem);
 	--gutter: clamp(1rem, 2vw, 2rem);

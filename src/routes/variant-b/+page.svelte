@@ -17,6 +17,7 @@
 	import { pageTheme } from '$lib/page-theme';
 	import VariantSwitch from '$lib/VariantSwitch.svelte';
 	import { createWorld, type CityData, type World } from '$lib/variants/b/world';
+	import { loadKit, type Kit } from '$lib/variants/b/kit';
 	import { distanceToBengaluru, type Away } from '$lib/variants/b/distance';
 
 	// Oldest first: the lap of Koramangala starts in August 2022 and runs to
@@ -157,18 +158,22 @@
 		let onStage = true;
 
 		let gone = false;
-		fetch(`${base}/variant-b/koramangala.json`)
-			.then((res) => {
-				if (!res.ok) throw new Error('no map');
-				return res.json() as Promise<CityData>;
-			})
-			.then((city) => {
-				if (gone) return;
+		let kit: Kit | null = null;
+		const map = fetch(`${base}/variant-b/koramangala.json`).then((res) => {
+			if (!res.ok) throw new Error('no map');
+			return res.json() as Promise<CityData>;
+		});
+		// the map and the models (cars, trees, people) arrive together
+		Promise.all([map, loadKit(base)])
+			.then(([city, models]) => {
+				kit = models;
+				if (gone) return models.dispose();
 				world = createWorld(
 					canvas,
 					city,
 					tracks.map((t) => ({ title: t.title, year: t.year, cover: base + t.cover })),
 					places,
+					models,
 					{
 						onNear: (i) => {
 							active = i;
@@ -287,6 +292,7 @@
 			document.removeEventListener('click', onClick);
 			player.close();
 			world?.dispose();
+			kit?.dispose();
 			world = null;
 		};
 	});
@@ -626,7 +632,12 @@
 			from
 			<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer"
 				>OpenStreetMap</a
-			> data.
+			>
+			data. Cars by
+			<a href="https://kenney.nl/assets/car-kit" target="_blank" rel="noopener noreferrer">Kenney</a
+			>, trees and people by
+			<a href="https://quaternius.com" target="_blank" rel="noopener noreferrer">Quaternius</a>
+			(CC0).
 		</p>
 		<p class="by">
 			Site by {copy.studio}

@@ -10,9 +10,9 @@ import {
 	skyDome
 } from '../b/look';
 import { palm } from '../b/models';
-import { createDj, createKing } from './artist';
+import { createDj, createKing, type Stars } from './artist';
 import type { Pulse } from './beat';
-import { createCrowd, type CrowdUniforms } from './crowd';
+import { createCrowd, type Cast, type Crowd, type CrowdUniforms } from './crowd';
 
 // King E, live: an open-air stage at night, a few thousand people in front of
 // it, and a lighting rig that plays along. Everything that moves takes its
@@ -297,7 +297,12 @@ const BeamFragment = /* glsl */ `
 		#include <colorspace_fragment>
 	}`;
 
-export function createShow(canvas: HTMLCanvasElement, options: Options): Show {
+export function createShow(
+	canvas: HTMLCanvasElement,
+	cast: Cast,
+	stars: Stars,
+	options: Options
+): Show {
 	const { pulse, light } = options;
 	const random = seeded(27);
 	const renderer = new THREE.WebGLRenderer({
@@ -723,8 +728,8 @@ export function createShow(canvas: HTMLCanvasElement, options: Options): Show {
 	}
 
 	// ---- the people on stage
-	const king = createKing(keep, { y: DECK, z: -2.7, reach: 6.2 });
-	const dj = createDj(keep, new THREE.Vector3(0, BOOTH.y, BOOTH.z + 0.1));
+	const king = createKing(keep, stars, { y: DECK, z: -2.7, reach: 6.2 });
+	const dj = createDj(keep, stars, new THREE.Vector3(0, BOOTH.y, BOOTH.z + 0.1));
 	stage.add(king.group, dj.group);
 	const kingAt = new THREE.Vector3(0, DECK + 1.9, -2.7);
 	// the dark he stands in
@@ -744,16 +749,25 @@ export function createShow(canvas: HTMLCanvasElement, options: Options): Show {
 	stage.add(blob);
 
 	// ---- the crowd
+	const FRONT = light ? 8 : 12; // how many moving heads hang on the front bar
 	const crowdUniforms: CrowdUniforms = {
 		uTime: wallUniforms.uTime,
-		uBeatAt: { value: -10 },
+		uBeats: { value: 0 },
 		uEnergy: { value: 0 },
 		uCheer: { value: 0 },
 		uLive: wallUniforms.uLive,
-		uBand: { value: hot }
+		uBand: { value: hot },
+		uBeamAt: { value: Array.from({ length: FRONT }, () => new THREE.Vector3()) },
+		uBeamDir: { value: Array.from({ length: FRONT }, () => new THREE.Vector3(0, -1, 0)) },
+		uBeamCol: { value: Array.from({ length: FRONT }, () => new THREE.Color(0, 0, 0)) },
+		uSky: { value: new THREE.Color(0x464c92).multiplyScalar(0.34) },
+		uMoon: { value: new THREE.Color(0x93a4ec).multiplyScalar(0.24) },
+		uMoonFrom: { value: moonFrom },
+		uStage: { value: new THREE.Color(0, 0, 0) }
 	};
 	// where each camera stands; nobody may stand in a lens
 	const lenses = [[2.2, 21]];
+	let crowd: Crowd;
 	{
 		const spots: number[] = [];
 		const deep = light ? 50 : 76;
@@ -782,7 +796,7 @@ export function createShow(canvas: HTMLCanvasElement, options: Options): Show {
 			z += gap * 0.92;
 		}
 		// if that is more people than the machine should draw, thin them evenly
-		const most = light ? 1500 : 4400;
+		const most = light ? 1400 : 4000;
 		let kept = spots;
 		if (spots.length / 2 > most) {
 			kept = [];
@@ -796,19 +810,13 @@ export function createShow(canvas: HTMLCanvasElement, options: Options): Show {
 		for (let i = 0; i < kept.length; i += 2) {
 			const [x, z] = [kept[i], kept[i + 1]];
 			const close =
-				z < (light ? 8.5 : 12.5) ||
-				Math.hypot(x - lenses[0][0], z - lenses[0][1]) < (light ? 5 : 7.5);
+				z < (light ? 7.5 : 9.5) ||
+				Math.hypot(x - lenses[0][0], z - lenses[0][1]) < (light ? 4.5 : 6.5);
 			(close ? near : far).push(x, z);
 		}
-		const towards = new THREE.Vector3(0, 0, -4);
-		for (const [spots, fine] of [
-			[near, true],
-			[far, false]
-		] as const) {
-			const crowd = createCrowd(new Float32Array(spots), towards, random, crowdUniforms, fine);
-			scene.add(crowd);
-			disposables.push(crowd.geometry, crowd.material as THREE.Material, crowd);
-		}
+		crowd = createCrowd(cast, near, far, new THREE.Vector3(0, 0, -4), random, crowdUniforms);
+		scene.add(crowd.group);
+		disposables.push(crowd);
 	}
 
 	// ---- the rig: moving heads on the bars and on the floor, two follow spots
@@ -832,7 +840,7 @@ export function createShow(canvas: HTMLCanvasElement, options: Options): Show {
 			});
 		}
 	};
-	hang('front', light ? 8 : 12, (t) => [(t - 0.5) * 26.4, BARS.front.y - 0.5, BARS.front.z + 0.1]);
+	hang('front', FRONT, (t) => [(t - 0.5) * 26.4, BARS.front.y - 0.5, BARS.front.z + 0.1]);
 	hang('back', light ? 6 : 10, (t) => [(t - 0.5) * 21, BARS.back.y - 0.5, BARS.back.z + 0.3]);
 	hang('floor', light ? 4 : 6, (t) => [(t - 0.5) * 25, DECK + 0.35, -DEPTH + 2.6]);
 	hang('follow', 2, (t) => [FOH.x + (t - 0.5) * 4.6, 4.5, FOH.z - 0.6]);
@@ -886,15 +894,8 @@ export function createShow(canvas: HTMLCanvasElement, options: Options): Show {
 	scene.add(heads, lenses3, beams);
 	disposables.push(beams, lenses3, heads);
 
-	// a few of the front beams are real lights, so they land on the crowd
-	const fronts = fixtures.filter((f) => f.bar === 'front');
-	const throwers = (light ? [1, 4, 6] : [0, 2, 4, 7, 9, 11]).map((k) => {
-		const fixture = fronts[k];
-		const lamp = new THREE.SpotLight(0xffffff, 0, 90, 0.2, 0.7, 1.4);
-		lamp.position.copy(fixture.at);
-		scene.add(lamp, lamp.target);
-		return { lamp, fixture };
-	});
+	// the front beams light the crowd too: the crowd's shader is told where they point
+	for (const f of fixtures) if (f.bar === 'front') crowdUniforms.uBeamAt.value[f.i].copy(f.at);
 	// the follow spot, a rim light behind him and two washes over the deck
 	const follow = new THREE.SpotLight(0xfff2e0, 0, 70, 0.075, 0.5, 1.2);
 	follow.position.set(FOH.x, 4.6, FOH.z - 0.6);
@@ -1132,8 +1133,7 @@ export function createShow(canvas: HTMLCanvasElement, options: Options): Show {
 		wallUniforms.uTime.value = time;
 		wallUniforms.uBeat.value = beat;
 		wallUniforms.uLive.value += (live - wallUniforms.uLive.value) * Math.min(1, dt * 3);
-		crowdUniforms.uBeatAt.value = pulse.at;
-		crowdUniforms.uEnergy.value = pulse.energy;
+		crowd.update(time, dt, pulse);
 		crowdUniforms.uCheer.value = cheer;
 		const bars = options.spectrum(22);
 		for (let i = 0; i < 22; i++) spectrum[i] = Math.round(bars[i] * 255);
@@ -1224,6 +1224,10 @@ export function createShow(canvas: HTMLCanvasElement, options: Options): Show {
 			q.setFromUnitVectors(zAxis, dir);
 			size.set(length * spread, length * spread, length);
 			beams.setMatrixAt(i, m.compose(f.at, q, size));
+			if (f.bar === 'front') {
+				crowdUniforms.uBeamDir.value[f.i].copy(dir);
+				crowdUniforms.uBeamCol.value[f.i].copy(scratch).multiplyScalar(power * 2.4);
+			}
 			beams.setColorAt(i, scratch.multiplyScalar(power * 0.52));
 			lenses3.setColorAt(i, scratch.multiplyScalar(power > 0.02 ? 8.5 : 0));
 		});
@@ -1231,11 +1235,6 @@ export function createShow(canvas: HTMLCanvasElement, options: Options): Show {
 		if (beams.instanceColor) beams.instanceColor.needsUpdate = true;
 		if (lenses3.instanceColor) lenses3.instanceColor.needsUpdate = true;
 
-		for (const { lamp, fixture } of throwers) {
-			lamp.target.position.copy(fixture.aim);
-			lamp.color.copy(live ? (swap ? cool : hot) : fixture.i % 2 ? cool : hot);
-			lamp.intensity = live ? 600 + 1700 * beat + 600 * pulse.energy : 300;
-		}
 		follow.target.position.copy(kingAt);
 		follow.intensity = 90 + 110 * wallUniforms.uLive.value;
 		key.target.position.copy(kingAt);
@@ -1252,6 +1251,10 @@ export function createShow(canvas: HTMLCanvasElement, options: Options): Show {
 		hazeMat.opacity = 0.015 + 0.035 * wallUniforms.uLive.value + 0.03 * beat;
 		const flash = live ? (pulse.energy > 0.62 ? beat * beat * 5.5 : beat * 0.7) + 0.16 : 0.1;
 		blinderMat.color.setRGB(flash, flash * 0.74, flash * 0.42);
+		crowdUniforms.uStage.value
+			.copy(hot)
+			.lerp(white, 0.45)
+			.multiplyScalar(live ? 0.3 + 0.7 * beat + flash * 0.22 : 0.26);
 
 		if (confetti.visible) {
 			const age = time - burstAt;

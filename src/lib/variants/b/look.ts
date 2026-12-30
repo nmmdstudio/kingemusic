@@ -57,32 +57,35 @@ function speckle(
 	}
 }
 
+const TAR = '#4c4e59';
+
 /** Tarmac: aggregate, a few sealed cracks and the odd patch. Tiles every 12 m. */
 export function asphaltTexture(random: Random) {
 	const s = 1024;
 	return tile(
 		canvasTexture(s, s, (ctx) => {
-			ctx.fillStyle = '#67676c';
+			ctx.fillStyle = TAR;
 			ctx.fillRect(0, 0, s, s);
 			speckle(
 				ctx,
 				s,
 				random,
 				90,
-				(r) => `rgba(${r < 0.5 ? '40,41,48' : '120,122,132'},0.05)`,
+				(r) => `rgba(${r < 0.5 ? '24,25,32' : '112,116,130'},0.05)`,
 				30,
 				110
 			);
+			// fine aggregate: enough to read as tar, not enough to shimmer
 			speckle(
 				ctx,
 				s,
 				random,
-				26000,
-				(r) => `rgba(${150 + r * 70},${150 + r * 70},${160 + r * 70},${0.1 + r * 0.22})`,
+				11000,
+				(r) => `rgba(${140 + r * 70},${142 + r * 70},${156 + r * 70},${0.06 + r * 0.12})`,
 				0.5,
-				1.5
+				1.3
 			);
-			speckle(ctx, s, random, 16000, (r) => `rgba(12,13,18,${0.14 + r * 0.25})`, 0.5, 1.7);
+			speckle(ctx, s, random, 8000, (r) => `rgba(10,11,16,${0.1 + r * 0.16})`, 0.5, 1.5);
 			// patches where the road was dug up and relaid
 			for (let i = 0; i < 3; i++) {
 				ctx.fillStyle = 'rgba(18,19,24,0.3)';
@@ -108,58 +111,71 @@ export function asphaltTexture(random: Random) {
 	);
 }
 
-/** The lap's own surface: tarmac with its lines painted on. One tile is 18 m long. */
+/** The lap's own surface: tarmac, darker where the tyres run. One tile is 18 m long. */
 export function lapTexture(random: Random) {
 	const w = 1024;
 	const h = 2048;
 	return tile(
 		canvasTexture(w, h, (ctx) => {
-			ctx.fillStyle = '#626267';
+			ctx.fillStyle = TAR;
 			ctx.fillRect(0, 0, w, h);
 			const wide = (n: number) => random() * n;
 			for (let i = 0; i < 120; i++) {
-				ctx.fillStyle = `rgba(${random() < 0.5 ? '40,41,48' : '120,122,132'},0.045)`;
+				ctx.fillStyle = `rgba(${random() < 0.5 ? '24,25,32' : '112,116,130'},0.045)`;
 				ctx.beginPath();
 				ctx.ellipse(wide(w), wide(h), 30 + wide(90), 60 + wide(220), 0, 0, Math.PI * 2);
 				ctx.fill();
 			}
-			for (let i = 0; i < 70000; i++) {
+			for (let i = 0; i < 30000; i++) {
 				const v = random();
 				ctx.fillStyle =
 					v < 0.55
-						? `rgba(${150 + v * 110},${150 + v * 110},${164 + v * 100},${0.1 + random() * 0.2})`
-						: `rgba(10,11,16,${0.14 + random() * 0.26})`;
-				ctx.fillRect(wide(w), wide(h), 1 + wide(1.6), 1 + wide(1.6));
+						? `rgba(${140 + v * 110},${142 + v * 110},${158 + v * 100},${0.05 + random() * 0.11})`
+						: `rgba(10,11,16,${0.08 + random() * 0.16})`;
+				ctx.fillRect(wide(w), wide(h), 1 + wide(1.4), 1 + wide(1.4));
 			}
 			// where tyres run, the tar is polished darker
 			for (const x of [150, 372, 652, 874]) {
-				const g = ctx.createLinearGradient(x - 70, 0, x + 70, 0);
+				const g = ctx.createLinearGradient(x - 80, 0, x + 80, 0);
 				g.addColorStop(0, 'rgba(8,9,13,0)');
-				g.addColorStop(0.5, 'rgba(8,9,13,0.14)');
+				g.addColorStop(0.5, 'rgba(8,9,13,0.2)');
 				g.addColorStop(1, 'rgba(8,9,13,0)');
 				ctx.fillStyle = g;
-				ctx.fillRect(x - 70, 0, 140, h);
+				ctx.fillRect(x - 80, 0, 160, h);
 			}
-			// paint, a little worn; it sits on its own layer so the wear shows tar
-			const layer = document.createElement('canvas');
-			layer.width = w;
-			layer.height = h;
-			const ink = layer.getContext('2d')!;
-			const paint = (x: number, y: number, pw: number, ph: number, colour: string) => {
-				ink.fillStyle = colour;
-				ink.fillRect(x, y, pw, ph);
-				ink.globalCompositeOperation = 'destination-out';
-				for (let i = 0; i < (pw * ph) / 46; i++) {
-					ink.fillStyle = `rgba(0,0,0,${0.25 + random() * 0.5})`;
-					ink.fillRect(x + wide(pw), y + wide(ph), 1 + wide(2.6), 1 + wide(5));
+			// sealed cracks, and a trench that was dug and relaid
+			ctx.strokeStyle = 'rgba(8,9,13,0.5)';
+			ctx.lineWidth = 2;
+			ctx.lineJoin = 'round';
+			for (let i = 0; i < 6; i++) {
+				let x = 120 + wide(w - 240);
+				let y = wide(h);
+				ctx.beginPath();
+				ctx.moveTo(x, y);
+				for (let k = 0; k < 10; k++) {
+					x += (random() - 0.5) * 70;
+					y += 20 + wide(50);
+					ctx.lineTo(x, y);
 				}
-				ink.globalCompositeOperation = 'source-over';
-			};
-			// an edge line down each side, and a broken line between the two lanes
-			paint(30, 0, 16, h, '#f1efe6');
-			paint(w - 46, 0, 16, h, '#f1efe6');
-			for (let y = 0; y < h; y += 1024) paint(w / 2 - 8, y + 130, 16, 520, '#f1efe6');
-			ctx.drawImage(layer, 0, 0);
+				ctx.stroke();
+			}
+			ctx.fillStyle = 'rgba(14,15,20,0.26)';
+			ctx.fillRect(540, 1180, 300, 74);
+		})
+	);
+}
+
+/** Road paint: a little worn, so the tar shows through. Tiles along its length. */
+export function paintTexture(random: Random) {
+	const s = 256;
+	return tile(
+		canvasTexture(s, s, (ctx) => {
+			ctx.fillStyle = '#f3f1e8';
+			ctx.fillRect(0, 0, s, s);
+			for (let i = 0; i < 900; i++) {
+				ctx.fillStyle = `rgba(76,78,89,${0.2 + random() * 0.5})`;
+				ctx.fillRect(random() * s, random() * s, 1 + random() * 3, 1 + random() * 7);
+			}
 		})
 	);
 }
